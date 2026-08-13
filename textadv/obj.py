@@ -18,6 +18,31 @@ class OtherRelations(Enum):
     NEAR = 6
 
 
+_RELATION_PHRASES: dict[Direction | OtherRelations, str] = {
+    Direction.NORTH: "To the north lies {}.",
+    Direction.EAST: "To the east lies {}.",
+    Direction.SOUTH: "To the south lies {}.",
+    Direction.WEST: "To the west lies {}.",
+    OtherRelations.ON_TOP_OF: "Resting on top is {}.",
+    OtherRelations.BENEATH: "Underneath lies {}.",
+    OtherRelations.INSIDE_OF: "Tucked inside is {}.",
+    OtherRelations.CONTAINS: "Here you find {}.",
+    OtherRelations.BESIDES: "Beside it stands {}.",
+    OtherRelations.NEAR: "Nearby is {}.",
+}
+
+
+_VOWEL_SOUNDS = "aeiouAEIOU"
+
+
+def _join_names(names: list[str]) -> str:
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return ", ".join(names[:-1]) + f", and {names[-1]}"
+
+
 @dataclass
 class Relationship:
     what: Obj
@@ -39,16 +64,28 @@ class Obj:
                 return r.what
         return None
 
+    def indefinite_article(self) -> str:
+        return "an" if self.name[:1] in _VOWEL_SOUNDS else "a"
+
+    def display_name(self, definite: bool = False) -> str:
+        article = "the" if definite else self.indefinite_article()
+        return f"{article} {self.name}"
+
     def describe(self, details: bool=False) -> str:
-        if details:
-            """
-            Describe the object in detail, including its direct relationships.
-            """
-            description = f"{self.name}:\n"
-            for rel in self.relates_to:
-                description += f"  - {rel.relationship.name} {rel.what.name}\n"
-            return description.strip()
-        return f"{self.name}"
+        if not details:
+            return f"{self.name}"
+
+        grouped: dict[Direction | OtherRelations, list[str]] = {}
+        for rel in self.relates_to:
+            definite = isinstance(rel.relationship, Direction)
+            grouped.setdefault(rel.relationship, []).append(rel.what.display_name(definite))
+
+        heading = self.display_name(definite=True)
+        sentences = [f"{heading[:1].upper()}{heading[1:]}."]
+        for relationship, names in grouped.items():
+            phrase = _RELATION_PHRASES.get(relationship, "Connected to {}.")
+            sentences.append(phrase.format(_join_names(names)))
+        return " ".join(sentences)
 
 class OpenableObj(Obj):
 
@@ -65,9 +102,17 @@ class Tile(Obj):
     def __init__(self, name: str, relates_to: list[Relationship]) -> None:
         super().__init__(name, None, relates_to)
 
+    def display_name(self, definite: bool = False) -> str:
+        # a place is always specific - "the kitchen", never "a kitchen"
+        return f"the {self.name}"
+
 class Person(Obj):
     """
     Person represents a character in the scene, such as a player or an NPC.
     """
     def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship]) -> None:
         super().__init__(name, parent, relates_to)
+
+    def display_name(self, definite: bool = False) -> str:
+        # a person's name is a proper noun - no article
+        return self.name
