@@ -1,3 +1,12 @@
+from __future__ import annotations
+
+from typing import Callable
+
+from textadv.checkpoint import Dialog, DialogAction, State, Use1Action, Use2Action
+from textadv.obj import Direction, Obj, OpenableObj, Person, Tile
+from textadv.player import Player
+
+
 class Scene:
 
     def __init__(self, start_tile: Tile, player: Player, state: State) -> None:
@@ -12,12 +21,13 @@ class Scene:
             return None
         obj = self.current_tile.get_relation(direction)
         while not isinstance(obj, Tile):
-            if isinstance(obj, OpenableObject):
-                if not obj.is_open:
-                    return None
-                if not obj.has_relation(direction):
-                    return None
-                obj = obj.get_relation(direction)
+            if not isinstance(obj, OpenableObj):
+                return None
+            if not obj.is_open:
+                return None
+            if not obj.has_relation(direction):
+                return None
+            obj = obj.get_relation(direction)
 
         return obj
 
@@ -52,7 +62,7 @@ class Scene:
         results = []
         for t in transitions:
             results.append(self.state.transition(t))
-           
+
         return '\n'.join(r for r in results if r is not None)
 
     def use2(self, name: str, other: str) -> str | None:
@@ -70,9 +80,9 @@ class Scene:
         a = Use2Action(obj, obj2)
         transitions = self.state.get_transitions_for_action(a)
         results = []
-        for each t in transitions:
+        for t in transitions:
             results.append(self.state.transition(t))
-           
+
         return '\n'.join(r for r in results if r is not None)
 
     def dialog(self, other: str) -> list[Dialog]:
@@ -81,17 +91,34 @@ class Scene:
         if not isinstance(obj, Person):
             return []
         a = DialogAction(self.player, obj)
+        transitions = self.state.get_transitions_for_action(a)
+        return [t.dialog for t in transitions if t.dialog is not None]
 
-    def talk(self, other: str question: str) -> str | None:
+    def talk(self, other: str, question: str) -> str | None:
         """ talk to a person, asking a question, transitioning the state if possible """
+        obj = self.get_object_by_name(other)
+        if not isinstance(obj, Person):
+            return None
 
-def find_walk(root: Obj, filt: Callable[[Obj], bool], visited: set[Obj] = set()) -> Obj | None:
+        a = DialogAction(self.player, obj)
+        transitions = self.state.get_transitions_for_action(a)
+        for t in transitions:
+            if t.dialog is not None and t.dialog.question == question:
+                return self.state.transition(t)
+        return None
+
+
+def find_walk(root: Obj, filt: Callable[[Obj], bool], visited: set[Obj] | None = None) -> Obj | None:
+    if visited is None:
+        visited = set()
     for rel in root.relates_to:
         n_obj = rel.what
         if n_obj in visited:
             continue
         visited.add(n_obj)
+        if filt(n_obj):
+            return n_obj
         cand = find_walk(n_obj, filt, visited)
         if cand is not None:
             return cand
-
+    return None

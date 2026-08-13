@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 
@@ -27,6 +29,15 @@ class Obj:
         self.name = name
         self.parent = parent
         self.relates_to = relates_to
+
+    def has_relation(self, relationship: Direction | OtherRelations) -> bool:
+        return any(r.relationship == relationship for r in self.relates_to)
+
+    def get_relation(self, relationship: Direction | OtherRelations) -> Obj | None:
+        for r in self.relates_to:
+            if r.relationship == relationship:
+                return r.what
+        return None
 
     def describe(self, details: bool=False) -> str:
         if details:
