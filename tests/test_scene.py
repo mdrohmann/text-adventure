@@ -84,6 +84,21 @@ def gated_object_world():
     return {"scene": scene, "room": room, "locket": locket, "checkpoint": cp}
 
 
+@pytest.fixture
+def closed_box_world():
+    """A room with a closed wooden box containing a gem."""
+    room = Tile("room", [])
+    box = OpenableObj("box", room, [])
+    gem = Obj("gem", box, [])
+    box.relates_to.append(Relationship(gem, OtherRelations.CONTAINS))
+    room.relates_to.append(Relationship(box, OtherRelations.CONTAINS))
+
+    player = Player()
+    scene = Scene(room, player, State([]))
+
+    return {"scene": scene, "room": room, "box": box, "gem": gem}
+
+
 def test_gated_object_is_hidden_from_nearby_objects_before_its_checkpoint(gated_object_world):
     scene = gated_object_world["scene"]
     assert gated_object_world["locket"] not in scene.nearby_objects()
@@ -307,6 +322,22 @@ def test_inspect_returns_description(two_room_world):
 def test_inspect_unknown_object_returns_none(two_room_world):
     scene = two_room_world["scene"]
     assert scene.inspect("nonexistent") is None
+
+
+def test_inspect_closed_openable_hides_its_relationships(closed_box_world):
+    scene = closed_box_world["scene"]
+    result = scene.inspect("box")
+    assert "gem" not in result
+
+
+def test_inspect_open_openable_reveals_its_relationships(closed_box_world):
+    scene = closed_box_world["scene"]
+    scene.open("box")
+
+    result = scene.inspect("box")
+
+    assert "gem" in result
+    assert "Here you find a gem." in result
 
 
 def test_use_triggers_matching_transition_and_updates_state(two_room_world):

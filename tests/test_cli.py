@@ -120,6 +120,23 @@ def test_inspect_menu_does_not_include_things_in_other_rooms(scene):
     assert not any("chest" in l for l in [o.label for o in build_inspect_menu(scene)])
 
 
+def test_inspecting_a_closed_openable_via_the_menu_hides_its_contents():
+    room = Tile("room", [])
+    box = OpenableObj("box", room, [])
+    gem = Obj("gem", box, [])
+    box.relates_to.append(Relationship(gem, OtherRelations.CONTAINS))
+    room.relates_to.append(Relationship(box, OtherRelations.CONTAINS))
+    scene = Scene(room, Player(), State([]))
+
+    [inspect_box] = [o for o in build_inspect_menu(scene) if o.label == "the box"]
+    result = inspect_box.perform()
+    assert "gem" not in result
+
+    scene.open("box")
+    result = inspect_box.perform()
+    assert "gem" in result
+
+
 def test_picking_up_moves_the_item_from_pick_up_menu_to_drop_menu(scene):
     _pick_up(scene, "the key")
 

@@ -100,8 +100,11 @@ class Scene:
 
     def inspect(self, name: str) -> str | None:
         obj = self.get_object_by_name(name)
-        if obj is not None:
-            return obj.describe()
+        if obj is None:
+            return None
+        if isinstance(obj, OpenableObj):
+            return obj.describe(details=obj.is_open)
+        return obj.describe()
 
     def open(self, name: str) -> str | None:
         """ open an unlocked door, box, or other OpenableObj """
