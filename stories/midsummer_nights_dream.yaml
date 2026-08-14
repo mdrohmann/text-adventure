@@ -1,0 +1,546 @@
+title: A Midsummer Night's Dream
+synopsis: >
+  A linear retelling of Shakespeare's comedy, played as Puck, Oberon's
+  mischievous servant. You bounce between the Athenian court and the
+  enchanted wood outside it, spreading (and un-spreading) love-magic
+  until every couple ends up with the right partner.
+
+# ---------------------------------------------------------------------------
+# Cross-reference convention
+# ---------------------------------------------------------------------------
+# This file has no YAML anchors/aliases for cross-references, because the
+# tile map is a cycle (tiles point both forward and backward at each other),
+# and YAML anchors must be defined before they're used - a plain anchor
+# graph can't express that. Instead every cross-reference below (parent,
+# relates_to.what, checkpoint ids in priors/negations/to, and the what/on/
+# person1/person2 fields of an action) is a plain string that names another
+# entry's `name`/`id` field. A loader is expected to do two passes: first
+# build every Tile/Person/Obj/Checkpoint by name, then walk back through and
+# resolve the string references into real object references.
+# ---------------------------------------------------------------------------
+
+start:
+  tile: athens_palace_hall
+  player: puck            # the Person entry the player controls
+  inventory: []
+
+# ---------------------------------------------------------------------------
+# Tiles - the places (Tile in textadv/obj.py)
+# ---------------------------------------------------------------------------
+tiles:
+  - name: athens_palace_hall
+    description: >
+      Duke Theseus's marble hall, hung with garlands for his approaching
+      wedding to Hippolyta. Voices are raised near the throne - a father
+      is not getting his way.
+    relates_to:
+      - what: forest_edge
+        relationship: EAST
+
+  - name: forest_edge
+    description: >
+      Where the city's cobblestones give way to root and bracken. The
+      trees here still let the moonlight through, and the sound of an
+      argument carries easily between the trunks.
+    relates_to:
+      - what: athens_palace_hall
+        relationship: WEST
+      - what: oberon_bower
+        relationship: EAST
+
+  - name: oberon_bower
+    description: >
+      A mossy hollow deep in the wood, canopied by hanging blossoms.
+      This is the fairy king's favorite seat, and lately the site of a
+      bitter quarrel with his queen.
+    relates_to:
+      - what: forest_edge
+        relationship: WEST
+      - what: love_in_idleness_meadow
+        relationship: EAST
+
+  - name: love_in_idleness_meadow
+    description: >
+      A small clearing starred with wildflowers, one patch of them
+      streaked an odd, milky purple - as if struck by something other
+      than rain.
+    relates_to:
+      - what: oberon_bower
+        relationship: WEST
+      - what: lovers_thicket
+        relationship: EAST
+
+  - name: lovers_thicket
+    description: >
+      A tangle of ferns and low branches, soft enough underfoot that
+      exhausted, heartsick Athenians keep collapsing here to sleep it
+      off.
+    relates_to:
+      - what: love_in_idleness_meadow
+        relationship: WEST
+      - what: mechanicals_glade
+        relationship: EAST
+
+  - name: mechanicals_glade
+    description: >
+      A moonlit clearing borrowed by a company of Athenian tradesmen
+      for their secret play rehearsal. Someone has propped up a very
+      unconvincing paper moon.
+    relates_to:
+      - what: lovers_thicket
+        relationship: WEST
+      - what: athens_palace_hall
+        relationship: EAST
+
+# ---------------------------------------------------------------------------
+# People (Person in textadv/obj.py)
+# ---------------------------------------------------------------------------
+people:
+  - name: puck
+    parent: oberon_bower
+    description: >
+      Robin Goodfellow, called Puck - Oberon's quick-tongued, quick-footed
+      servant, and the one whose hands you are borrowing tonight.
+    relates_to: []
+
+  - name: theseus
+    parent: athens_palace_hall
+    description: Duke of Athens, days away from marrying Hippolyta.
+    relates_to: []
+
+  - name: hippolyta
+    parent: athens_palace_hall
+    description: Queen of the Amazons, soon to be Duke Theseus's wife.
+    relates_to: []
+
+  - name: egeus
+    parent: athens_palace_hall
+    description: >
+      Hermia's furious father, demanding the Duke enforce Athenian law
+      against his own disobedient daughter.
+    relates_to: []
+
+  - name: helena
+    parent: forest_edge
+    description: >
+      In love with Demetrius, who wants nothing to do with her - though
+      that has never once slowed her down.
+    relates_to: []
+
+  - name: demetrius
+    parent: forest_edge
+    description: >
+      Promised Hermia's hand by her father, and pursued through the
+      wood by a Helena he cannot stand.
+    relates_to: []
+
+  - name: oberon
+    parent: oberon_bower
+    description: >
+      King of the Fairies, currently at war with his own queen over a
+      stolen changeling boy.
+    relates_to: []
+
+  - name: titania
+    parent: oberon_bower
+    description: >
+      Queen of the Fairies, refusing to hand Oberon the changeling boy
+      she has taken into her care.
+    relates_to: []
+
+  - name: lysander
+    parent: lovers_thicket
+    description: >
+      Hermia's true love, fled with her into the wood to escape her
+      father's decree.
+    relates_to: []
+
+  - name: hermia
+    parent: lovers_thicket
+    description: >
+      In love with Lysander, defying her father Egeus and Athenian law
+      to be with him.
+    relates_to: []
+
+  - name: bottom
+    parent: mechanicals_glade
+    description: >
+      A weaver with an outsized opinion of his own acting talent,
+      currently rehearsing the part of Pyramus.
+    relates_to: []
+
+  - name: quince
+    parent: mechanicals_glade
+    description: >
+      A carpenter doing his level best to direct Bottom and the rest of
+      the company through their play.
+    relates_to: []
+
+# ---------------------------------------------------------------------------
+# Objects (Obj in textadv/obj.py)
+# ---------------------------------------------------------------------------
+objects:
+  - name: flower
+    parent: love_in_idleness_meadow
+    description: >
+      Love-in-idleness, once white, now purple where Cupid's bolt struck
+      it. Its juice, dropped on sleeping eyelids, makes the sleeper dote
+      on the first living thing they see upon waking.
+    relates_to: []
+
+  - name: dians_bud
+    parent: love_in_idleness_meadow
+    description: >
+      A plainer herb growing beside the flower - its juice undoes what
+      love-in-idleness does, and restores a bewitched sleeper's true
+      affections.
+    relates_to: []
+    appears_after: [cp03_oberon_orders]
+
+  - name: donkey_head
+    parent: mechanicals_glade
+    description: >
+      A crude ass's head, left behind by whoever built the mechanicals'
+      props. It fits over a man's head disturbingly well.
+    relates_to: []
+    appears_after: [cp08_oberon_furious]
+
+  - name: pyramus_and_thisbe_script
+    parent: athens_palace_hall
+    description: >
+      The mechanicals' script for "the most lamentable comedy, and most
+      cruel death of Pyramus and Thisbe," ready to be performed before
+      the court.
+    relates_to: []
+
+  - name: broom
+    parent: athens_palace_hall
+    description: >
+      A fairy's broom, for sweeping the dust behind the door once the
+      mortals have gone to bed.
+    relates_to: []
+
+# ---------------------------------------------------------------------------
+# Checkpoints (Checkpoint in textadv/checkpoint.py) - the story's state flags
+# ---------------------------------------------------------------------------
+checkpoints:
+  - id: cp01_egeus_complaint
+  - id: cp02_forest_lovers
+  - id: cp03_oberon_orders
+  - id: cp04_flower_picked
+  - id: cp05_antidote_found
+  - id: cp06_lysander_anointed
+  - id: cp07_helena_wakes_lysander
+  - id: cp08_oberon_furious
+  - id: cp09_demetrius_anointed
+  - id: cp10_four_lovers_clash
+  - id: cp11_bottom_transformed
+  - id: cp12_titania_smitten
+  - id: cp13_oberon_relents
+  - id: cp14_lysander_cured
+  - id: cp15_theseus_overrules
+  - id: cp16_play_performed
+  - id: cp17_fairy_blessing
+  - id: cp18_epilogue
+
+# ---------------------------------------------------------------------------
+# Transitions (Transition in textadv/checkpoint.py) - what moves the story
+# from one checkpoint to the next, and how
+# ---------------------------------------------------------------------------
+transitions:
+  - to: cp01_egeus_complaint
+    priors: []
+    negations: []
+    action:
+      type: dialog
+      person1: puck
+      person2: egeus
+    dialog:
+      question: What troubles you, old man?
+      answer: >
+        My daughter Hermia defies me! I have promised her to Demetrius,
+        a fine match, yet she swears she will wed no one but Lysander.
+        Duke Theseus has given her until the new moon to obey, or face
+        death, or the walls of a nunnery.
+    result: >
+      You catch the scent of mortal trouble on the air - exactly the
+      sort of tangled love fairies find so amusing. You slip out toward
+      the wood to see how it unfolds.
+
+  - to: cp02_forest_lovers
+    priors: [cp01_egeus_complaint]
+    negations: []
+    action:
+      type: dialog
+      person1: puck
+      person2: helena
+    dialog:
+      question: Why do you chase him through the brambles?
+      answer: >
+        Demetrius loves Hermia, who loves Lysander, who loves her back -
+        and I, poor Helena, love Demetrius, who cannot stand the sight
+        of me! Still I follow him into this wood, though he spurns me
+        at every step.
+    result: >
+      Demetrius storms off between the trees with Helena stumbling
+      after him. You follow the scent of their quarrel deeper into the
+      wood, straight to your king.
+
+  - to: cp03_oberon_orders
+    priors: [cp02_forest_lovers]
+    negations: []
+    action:
+      type: dialog
+      person1: puck
+      person2: oberon
+    dialog:
+      question: My lord, you sent for me?
+      answer: >
+        Titania and I are at war over a stolen changeling boy, and I
+        mean to teach her a lesson she won't forget. Fetch me the wild
+        pansy called love-in-idleness - its juice, laid on sleeping
+        eyes, will make the sleeper dote on the first living thing they
+        see. And bring back Dian's bud beside it; we may yet need to
+        undo what we do tonight.
+    result: >
+      Oberon's eyes glitter with mischief as he sends you on into the
+      flowering hollow ahead.
+
+  - to: cp04_flower_picked
+    priors: [cp03_oberon_orders]
+    negations: []
+    action:
+      type: use1
+      what: flower
+    dialog: null
+    result: >
+      You pluck the little purple-streaked flower where Cupid's bolt
+      once fell. Its juice will make any sleeper fall helplessly in
+      love with whomever they first behold on waking.
+
+  - to: cp05_antidote_found
+    priors: [cp03_oberon_orders]
+    negations: []
+    action:
+      type: use1
+      what: dians_bud
+    dialog: null
+    result: >
+      Beside it grows Dian's bud, whose virtue undoes love's blindness.
+      You take a sprig of that too, sensing it may be needed before the
+      night is through.
+
+  - to: cp06_lysander_anointed
+    priors: [cp04_flower_picked]
+    negations: []
+    action:
+      type: use2
+      what: flower
+      "on": lysander
+    dialog: null
+    result: >
+      You find a young Athenian asleep beside a sleeping girl and,
+      mistaking him for the scornful youth Oberon described, squeeze
+      the purple juice onto his eyelids. It is, of course, the wrong
+      man.
+
+  - to: cp07_helena_wakes_lysander
+    priors: [cp06_lysander_anointed]
+    negations: []
+    action:
+      type: dialog
+      person1: lysander
+      person2: helena
+    dialog:
+      question: Whom do I see? Not Hermia, but Helena - transparent, radiant Helena!
+      answer: >
+        Do not mock me, Lysander! Is it not enough that Demetrius will
+        not love me, but you must scorn me too?
+    result: >
+      Lysander abandons the sleeping Hermia and chases after a
+      thoroughly bewildered Helena. You realize, with a fairy's delight
+      and a servant's dread, that you have anointed the wrong
+      Athenian.
+
+  - to: cp08_oberon_furious
+    priors: [cp07_helena_wakes_lysander]
+    negations: []
+    action:
+      type: dialog
+      person1: oberon
+      person2: puck
+    dialog:
+      question: My lord, is something wrong?
+      answer: >
+        You have anointed the wrong Athenian, thou mischievous fairy!
+        Go find Demetrius and mark his eyes truly this time, and
+        swiftly, before more harm is done. I shall tend to Titania
+        myself with this same flower, that she dote on the first
+        creature she spies and learn some humility.
+    result: >
+      You wince at Oberon's rebuke. Somewhere nearby, Titania's eyelids
+      are about to receive their own dose of enchantment - and fate has
+      chosen an actor with a most unfortunate destiny waiting in the
+      glade ahead.
+
+  - to: cp09_demetrius_anointed
+    priors: [cp08_oberon_furious]
+    negations: []
+    action:
+      type: use2
+      what: flower
+      "on": demetrius
+    dialog: null
+    result: >
+      This time you find the right sleeper. You squeeze the flower's
+      juice onto Demetrius's eyes as he lies exhausted from the chase.
+      Now both young men are enchanted - and both will wake loving the
+      same woman.
+
+  - to: cp10_four_lovers_clash
+    priors: [cp09_demetrius_anointed]
+    negations: []
+    action:
+      type: dialog
+      person1: demetrius
+      person2: helena
+    dialog:
+      question: Helena - goddess, nymph, perfect, divine!
+      answer: >
+        Now both of you mock me? Lysander loved me an hour past, and
+        now you too? This must be some cruel jest between you and
+        Hermia!
+    result: >
+      Demetrius and Lysander nearly come to blows over Helena, while
+      Hermia, spurned by the man who once adored her, turns her fury on
+      her former friend. Four Athenians tangled beyond any mortal's
+      untangling - and only fairy magic got them into it.
+
+  - to: cp11_bottom_transformed
+    priors: [cp08_oberon_furious]
+    negations: []
+    action:
+      type: use2
+      what: donkey_head
+      "on": bottom
+    dialog: null
+    result: >
+      Bottom is busy rehearsing his lines as Pyramus when you slip the
+      ass's head over his shoulders. His fellow players flee shrieking
+      into the dark, certain he's been bewitched - which, of course, he
+      has.
+
+  - to: cp12_titania_smitten
+    priors: [cp11_bottom_transformed]
+    negations: []
+    action:
+      type: dialog
+      person1: titania
+      person2: bottom
+    dialog:
+      question: The finch, the sparrow, and the lark—
+      answer: >
+        What angel wakes me from my flowery bed? Thy voice enthralls
+        me. I love thee, gentle mortal - stay, and let my fairies wait
+        on thee.
+    result: >
+      Titania, freshly anointed by Oberon, opens her eyes upon the
+      donkey-headed weaver and falls instantly, helplessly in love.
+      Oberon's revenge is complete, and considerably funnier than he
+      expected.
+
+  - to: cp13_oberon_relents
+    priors: [cp12_titania_smitten]
+    negations: []
+    action:
+      type: dialog
+      person1: oberon
+      person2: titania
+    dialog:
+      question: Titania, will you now yield the changeling boy to me?
+      answer: >
+        Take him, take him - only free me from this waking dream, for I
+        remember doting on some monstrous thing and shudder at the
+        memory.
+    result: >
+      Amused and finally satisfied, Oberon lifts the enchantment from
+      his queen and gently removes Bottom's donkey head while he
+      sleeps. The quarrel that began this whole night's mischief is
+      over.
+
+  - to: cp14_lysander_cured
+    priors: [cp10_four_lovers_clash, cp13_oberon_relents, cp05_antidote_found]
+    negations: []
+    action:
+      type: use2
+      what: dians_bud
+      "on": lysander
+    dialog: null
+    result: >
+      Following Oberon's instruction, you squeeze Dian's bud onto
+      Lysander's eyes as he sleeps. When he wakes, his love for Hermia
+      will return true and whole - while Demetrius, left under the
+      first flower's spell, will go on loving Helena, and for once,
+      that turns out to be exactly right.
+
+  - to: cp15_theseus_overrules
+    priors: [cp14_lysander_cured]
+    negations: []
+    action:
+      type: dialog
+      person1: theseus
+      person2: egeus
+    dialog:
+      question: Egeus, I will overbear your will this once.
+      answer: >
+        My lord... if Demetrius no longer wants Hermia, and my daughter
+        has found happiness, I will not stand in the way.
+    result: >
+      Duke Theseus overrules Egeus's decree. Three couples - Theseus and
+      Hippolyta, Lysander and Hermia, Demetrius and Helena - will be
+      married together this very day.
+
+  - to: cp16_play_performed
+    priors: [cp15_theseus_overrules]
+    negations: []
+    action:
+      type: use1
+      what: pyramus_and_thisbe_script
+    dialog: null
+    result: >
+      That evening, Bottom and his fellow tradesmen perform their
+      gloriously terrible tragedy of Pyramus and Thisbe for the
+      assembled court. The newlyweds laugh themselves to tears at the
+      Wall, the Lion, and Bottom's magnificently overwrought death
+      scene.
+
+  - to: cp17_fairy_blessing
+    priors: [cp16_play_performed]
+    negations: []
+    action:
+      type: dialog
+      person1: oberon
+      person2: titania
+    dialog:
+      question: Shall we bless this house before the dawn, my queen?
+      answer: >
+        So shall all the couples three ever true in loving be, and the
+        blots of Nature's hand shall not in their issue stand.
+    result: >
+      As the mortals sleep off the wedding feast, Oberon, Titania and
+      their fairy train slip through the darkened halls, blessing every
+      bed and corner of the house with good fortune.
+
+  - to: cp18_epilogue
+    priors: [cp17_fairy_blessing]
+    negations: []
+    action:
+      type: use1
+      what: broom
+    dialog: null
+    result: >
+      You take up your broom to sweep the threshold clean, then turn
+      and offer the old fairy's promise to whoever is listening: if
+      these shadows have offended, think but this, and all is mended -
+      give me your hands, if we be friends, and Robin shall restore
+      amends. Goodnight.
