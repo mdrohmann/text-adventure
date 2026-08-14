@@ -1,9 +1,10 @@
 title: A Midsummer Night's Dream
 synopsis: >
-  A linear retelling of Shakespeare's comedy, played as Puck, Oberon's
-  mischievous servant. You bounce between the Athenian court and the
-  enchanted wood outside it, spreading (and un-spreading) love-magic
-  until every couple ends up with the right partner.
+  A lightly non-linear retelling of Shakespeare's comedy, played as Puck,
+  Oberon's mischievous servant. Once Oberon gives his orders, the four
+  lovers' mayhem and Titania and Bottom's romance are independent threads -
+  pursue either first, or interleave them - before they converge back at
+  Oberon's bower for the story's resolution.
 
 # ---------------------------------------------------------------------------
 # Cross-reference convention
@@ -12,11 +13,16 @@ synopsis: >
 # tile map is a cycle (tiles point both forward and backward at each other),
 # and YAML anchors must be defined before they're used - a plain anchor
 # graph can't express that. Instead every cross-reference below (parent,
-# relates_to.what, checkpoint ids in priors/negations/to, and the what/on/
-# person1/person2 fields of an action) is a plain string that names another
-# entry's `name`/`id` field. A loader is expected to do two passes: first
-# build every Tile/Person/Obj/Checkpoint by name, then walk back through and
-# resolve the string references into real object references.
+# relates_to.what, doors.relates_to.what, checkpoint ids in
+# priors/negations/to, and the what/on/person1/person2 fields of an action)
+# is a plain string that names another entry's `name`/`id` field. A loader
+# is expected to do two passes: first build every
+# Tile/Person/Obj/OpenableObj/Checkpoint by name, then walk back through
+# and resolve the string references into real object references. A door in
+# `doors:` links exactly two tiles - list each tile with the direction a
+# player standing there would type to reach the door, and the loader
+# infers the reverse links (including the door's own view back at each
+# tile) automatically.
 # ---------------------------------------------------------------------------
 
 start:
@@ -32,10 +38,9 @@ tiles:
     description: >
       Duke Theseus's marble hall, hung with garlands for his approaching
       wedding to Hippolyta. Voices are raised near the throne - a father
-      is not getting his way.
-    relates_to:
-      - what: forest_edge
-        relationship: EAST
+      is not getting his way. A wrought-iron gate in the far wall leads
+      out to the garden and the wood beyond.
+    relates_to: []
 
   - name: forest_edge
     description: >
@@ -43,8 +48,6 @@ tiles:
       trees here still let the moonlight through, and the sound of an
       argument carries easily between the trunks.
     relates_to:
-      - what: athens_palace_hall
-        relationship: WEST
       - what: oberon_bower
         relationship: EAST
 
@@ -91,6 +94,22 @@ tiles:
         relationship: WEST
       - what: athens_palace_hall
         relationship: EAST
+
+# ---------------------------------------------------------------------------
+# Doors - locked or unlocked passages between tiles (OpenableObj)
+# ---------------------------------------------------------------------------
+doors:
+  - name: garden_gate
+    description: >
+      A wrought-iron gate set into the garden wall, separating the
+      Duke's palace grounds from the wood beyond. Cold iron holds no
+      love for fairy-kind - even Puck won't simply flit over it.
+    required_key: garden_key
+    relates_to:
+      - what: athens_palace_hall
+        relationship: EAST
+      - what: forest_edge
+        relationship: WEST
 
 # ---------------------------------------------------------------------------
 # People (Person in textadv/obj.py)
@@ -180,6 +199,13 @@ people:
 # Objects (Obj in textadv/obj.py)
 # ---------------------------------------------------------------------------
 objects:
+  - name: garden_key
+    parent: athens_palace_hall
+    description: >
+      A black iron key hanging from a nail by the garland-strewn
+      doorway - meant for the porter, left within easy reach tonight.
+    relates_to: []
+
   - name: flower
     parent: love_in_idleness_meadow
     description: >
@@ -203,7 +229,7 @@ objects:
       A crude ass's head, left behind by whoever built the mechanicals'
       props. It fits over a man's head disturbingly well.
     relates_to: []
-    appears_after: [cp08_oberon_furious]
+    appears_after: [cp03_oberon_orders]
 
   - name: pyramus_and_thisbe_script
     parent: athens_palace_hall
@@ -223,12 +249,17 @@ objects:
 # ---------------------------------------------------------------------------
 # Checkpoints (Checkpoint in textadv/checkpoint.py) - the story's state flags
 # ---------------------------------------------------------------------------
+# cp_flavor_* checkpoints are dead ends: nothing else in this file ever
+# lists them in a priors/negations, so answering them colors in a
+# character without moving the plot. 3 of the 22 checkpoints below are
+# dead ends (< 15%).
 checkpoints:
   - id: cp01_egeus_complaint
   - id: cp02_forest_lovers
   - id: cp03_oberon_orders
   - id: cp04_flower_picked
   - id: cp05_antidote_found
+  - id: cp_titania_anointed
   - id: cp06_lysander_anointed
   - id: cp07_helena_wakes_lysander
   - id: cp08_oberon_furious
@@ -242,11 +273,19 @@ checkpoints:
   - id: cp16_play_performed
   - id: cp17_fairy_blessing
   - id: cp18_epilogue
+  - id: cp_flavor_egeus_law
+  - id: cp_flavor_bottom_lion
+  - id: cp_flavor_theseus_hounds
 
 # ---------------------------------------------------------------------------
 # Transitions (Transition in textadv/checkpoint.py) - what moves the story
 # from one checkpoint to the next, and how
 # ---------------------------------------------------------------------------
+# Structure: cp01/cp02 are independent roots (cp01 only matters again much
+# later, at cp15). Past cp03, the story forks into two threads that share
+# no priors at all - the four lovers (cp06 -> cp10) and Titania/Bottom
+# (cp_titania_anointed + cp11 -> cp13) - which the player can pursue in
+# either order, or interleave, before both feed into cp14.
 transitions:
   - to: cp01_egeus_complaint
     priors: []
@@ -264,11 +303,33 @@ transitions:
         death, or the walls of a nunnery.
     result: >
       You catch the scent of mortal trouble on the air - exactly the
-      sort of tangled love fairies find so amusing. You slip out toward
-      the wood to see how it unfolds.
+      sort of tangled love fairies find so amusing. Whatever you decide
+      to do about the gate out of here, this old man's grudge will
+      still be waiting when you're ready for it.
+
+  # A dead end: asking Egeus to justify himself doesn't change his mind
+  # or anyone else's - it just tells you a bit more about him.
+  - to: cp_flavor_egeus_law
+    priors: [cp01_egeus_complaint]
+    negations: []
+    action:
+      type: dialog
+      person1: puck
+      person2: egeus
+    dialog:
+      question: Why should a father's word carry such weight?
+      answer: >
+        It is the ancient privilege of Athens, boy - as she is mine, I
+        may dispose of her: either to this gentleman, or to her death,
+        according to our law. It has stood since before these walls
+        were built, and I'll not be the father who lets it fall.
+    result: >
+      He seems to relish the sound of his own certainty more than the
+      question itself. You leave him to it - nothing here will change
+      his mind before the wood does.
 
   - to: cp02_forest_lovers
-    priors: [cp01_egeus_complaint]
+    priors: []
     negations: []
     action:
       type: dialog
@@ -297,14 +358,18 @@ transitions:
       question: My lord, you sent for me?
       answer: >
         Titania and I are at war over a stolen changeling boy, and I
-        mean to teach her a lesson she won't forget. Fetch me the wild
+        mean to teach her a lesson she won't forget. Fetch the wild
         pansy called love-in-idleness - its juice, laid on sleeping
-        eyes, will make the sleeper dote on the first living thing they
-        see. And bring back Dian's bud beside it; we may yet need to
-        undo what we do tonight.
+        eyes, makes the sleeper dote on the first living thing they
+        see. Anoint my queen with it while she sleeps in her bower, and
+        find me a scornful Athenian youth in this wood to serve the
+        same trick on, that a certain lovesick maiden might finally be
+        loved in return. Bring back Dian's bud besides; we may yet need
+        to undo what we do tonight.
     result: >
       Oberon's eyes glitter with mischief as he sends you on into the
-      flowering hollow ahead.
+      flowering hollow ahead - two errands and a grudge to settle, in
+      whatever order you please.
 
   - to: cp04_flower_picked
     priors: [cp03_oberon_orders]
@@ -329,6 +394,94 @@ transitions:
       Beside it grows Dian's bud, whose virtue undoes love's blindness.
       You take a sprig of that too, sensing it may be needed before the
       night is through.
+
+  # --- Thread B: Titania and Bottom (independent of the lovers below) -----
+
+  - to: cp_titania_anointed
+    priors: [cp04_flower_picked]
+    negations: []
+    action:
+      type: use2
+      what: flower
+      "on": titania
+    dialog: null
+    result: >
+      You creep to where Titania lies sleeping on her bank of wild
+      thyme and oxlips, and let a few drops of the purple juice fall on
+      her closed eyes. Whatever she wakes to see first, she'll love it
+      beyond all reason.
+
+  - to: cp11_bottom_transformed
+    priors: [cp03_oberon_orders]
+    negations: []
+    action:
+      type: use2
+      what: donkey_head
+      "on": bottom
+    dialog: null
+    result: >
+      Bottom is busy rehearsing his lines as Pyramus when you slip the
+      ass's head over his shoulders. His fellow players flee shrieking
+      into the dark, certain he's been bewitched - which, of course, he
+      has.
+
+  # A dead end: Bottom will happily talk your ear off about his acting
+  # ambitions any time, transformed or not - it never leads anywhere.
+  - to: cp_flavor_bottom_lion
+    priors: []
+    negations: []
+    action:
+      type: dialog
+      person1: puck
+      person2: bottom
+    dialog:
+      question: What role do you play, sir?
+      answer: >
+        Pyramus, a lover that kills himself most gallant for love! And
+        yet - I could play the lion too, and I will roar you as gently
+        as any sucking dove, I will roar you an 'twere any nightingale.
+    result: >
+      Quince, nearby, puts his head in his hands. You get the sense
+      this argument has happened before, and will happen again.
+
+  - to: cp12_titania_smitten
+    priors: [cp_titania_anointed, cp11_bottom_transformed]
+    negations: []
+    action:
+      type: dialog
+      person1: titania
+      person2: bottom
+    dialog:
+      question: The finch, the sparrow, and the lark—
+      answer: >
+        What angel wakes me from my flowery bed? Thy voice enthralls
+        me. I love thee, gentle mortal - stay, and let my fairies wait
+        on thee.
+    result: >
+      Titania opens her eyes upon the donkey-headed weaver and falls
+      instantly, helplessly in love. Oberon's revenge is complete, and
+      considerably funnier than he expected.
+
+  - to: cp13_oberon_relents
+    priors: [cp12_titania_smitten]
+    negations: []
+    action:
+      type: dialog
+      person1: oberon
+      person2: titania
+    dialog:
+      question: Titania, will you now yield the changeling boy to me?
+      answer: >
+        Take him, take him - only free me from this waking dream, for I
+        remember doting on some monstrous thing and shudder at the
+        memory.
+    result: >
+      Amused and finally satisfied, Oberon lifts the enchantment from
+      his queen and gently removes Bottom's donkey head while he
+      sleeps. The quarrel that began this whole night's mischief is
+      over.
+
+  # --- Thread A: the four lovers (independent of Titania/Bottom above) ----
 
   - to: cp06_lysander_anointed
     priors: [cp04_flower_picked]
@@ -372,16 +525,15 @@ transitions:
     dialog:
       question: My lord, is something wrong?
       answer: >
-        You have anointed the wrong Athenian, thou mischievous fairy!
-        Go find Demetrius and mark his eyes truly this time, and
-        swiftly, before more harm is done. I shall tend to Titania
-        myself with this same flower, that she dote on the first
-        creature she spies and learn some humility.
+        You have anointed the wrong Athenian, thou mischievous fairy! I
+        said a scornful youth in Athenian garments, wooed by a woman
+        who loves him - not whichever sleeper you stumbled on first! Go
+        find Demetrius and mark his eyes truly this time, and swiftly,
+        before more harm is done.
     result: >
-      You wince at Oberon's rebuke. Somewhere nearby, Titania's eyelids
-      are about to receive their own dose of enchantment - and fate has
-      chosen an actor with a most unfortunate destiny waiting in the
-      glade ahead.
+      You wince at Oberon's rebuke and hurry off to find the right man
+      this time - Demetrius, still storming after Helena somewhere in
+      this wood.
 
   - to: cp09_demetrius_anointed
     priors: [cp08_oberon_furious]
@@ -416,57 +568,7 @@ transitions:
       her former friend. Four Athenians tangled beyond any mortal's
       untangling - and only fairy magic got them into it.
 
-  - to: cp11_bottom_transformed
-    priors: [cp08_oberon_furious]
-    negations: []
-    action:
-      type: use2
-      what: donkey_head
-      "on": bottom
-    dialog: null
-    result: >
-      Bottom is busy rehearsing his lines as Pyramus when you slip the
-      ass's head over his shoulders. His fellow players flee shrieking
-      into the dark, certain he's been bewitched - which, of course, he
-      has.
-
-  - to: cp12_titania_smitten
-    priors: [cp11_bottom_transformed]
-    negations: []
-    action:
-      type: dialog
-      person1: titania
-      person2: bottom
-    dialog:
-      question: The finch, the sparrow, and the lark—
-      answer: >
-        What angel wakes me from my flowery bed? Thy voice enthralls
-        me. I love thee, gentle mortal - stay, and let my fairies wait
-        on thee.
-    result: >
-      Titania, freshly anointed by Oberon, opens her eyes upon the
-      donkey-headed weaver and falls instantly, helplessly in love.
-      Oberon's revenge is complete, and considerably funnier than he
-      expected.
-
-  - to: cp13_oberon_relents
-    priors: [cp12_titania_smitten]
-    negations: []
-    action:
-      type: dialog
-      person1: oberon
-      person2: titania
-    dialog:
-      question: Titania, will you now yield the changeling boy to me?
-      answer: >
-        Take him, take him - only free me from this waking dream, for I
-        remember doting on some monstrous thing and shudder at the
-        memory.
-    result: >
-      Amused and finally satisfied, Oberon lifts the enchantment from
-      his queen and gently removes Bottom's donkey head while he
-      sleeps. The quarrel that began this whole night's mischief is
-      over.
+  # --- Convergence: both threads, plus the antidote, are needed here ------
 
   - to: cp14_lysander_cured
     priors: [cp10_four_lovers_clash, cp13_oberon_relents, cp05_antidote_found]
@@ -484,7 +586,7 @@ transitions:
       that turns out to be exactly right.
 
   - to: cp15_theseus_overrules
-    priors: [cp14_lysander_cured]
+    priors: [cp14_lysander_cured, cp01_egeus_complaint]
     negations: []
     action:
       type: dialog
@@ -499,6 +601,27 @@ transitions:
       Duke Theseus overrules Egeus's decree. Three couples - Theseus and
       Hippolyta, Lysander and Hermia, Demetrius and Helena - will be
       married together this very day.
+
+  # A dead end: Theseus is happy to talk hounds while everyone else
+  # untangles the plot - a nice moment, no consequences.
+  - to: cp_flavor_theseus_hounds
+    priors: []
+    negations: []
+    action:
+      type: dialog
+      person1: puck
+      person2: theseus
+    dialog:
+      question: Are you not eager for your wedding, my lord?
+      answer: >
+        Impatient for it! Though I confess I'll miss the hunt some
+        mornings - my hounds are bred out of the Spartan kind, so
+        flewed, so sanded, and their heads are hung with ears that
+        sweep away the morning dew. A cry more tuneable was never
+        holla'd to.
+    result: >
+      You have no idea what half of that meant, but the Duke looks
+      thoroughly pleased with himself, so you let him have it.
 
   - to: cp16_play_performed
     priors: [cp15_theseus_overrules]

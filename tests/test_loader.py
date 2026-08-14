@@ -144,6 +144,40 @@ def test_load_story_raises_for_unknown_checkpoint_in_appears_after(tmp_path):
         load_story(broken)
 
 
+def test_load_story_builds_a_locked_door_between_two_tiles():
+    scene = load_story(FIXTURE)
+    hall = scene.current_tile
+    shed_door = hall.get_relation(Direction.NORTH)
+
+    assert isinstance(shed_door, OpenableObj)
+    assert shed_door.is_locked is True
+    assert shed_door.required_key is scene.get_object_by_name("shed_key")
+
+
+def test_load_story_door_links_back_to_both_tiles():
+    scene = load_story(FIXTURE)
+    hall = scene.current_tile
+    shed_door = hall.get_relation(Direction.NORTH)
+
+    assert shed_door.get_relation(Direction.SOUTH) is hall
+    shed = shed_door.get_relation(Direction.NORTH)
+    assert shed.name == "shed"
+    assert shed.get_relation(Direction.SOUTH) is shed_door
+
+
+def test_load_story_door_blocks_movement_until_unlocked_and_opened():
+    scene = load_story(FIXTURE)
+    assert scene.move(Direction.NORTH) is False
+
+    scene.use2("shed_key", "shed_door")
+    assert scene.move(Direction.NORTH) is False  # unlocked, but still closed
+
+    scene.open("shed_door")
+    assert scene.move(Direction.NORTH) is True
+    assert scene.current_tile.name == "shed"
+    assert any(o.name == "lantern" for o in scene.nearby_objects())
+
+
 def test_load_story_raises_for_unknown_reference(tmp_path):
     broken = tmp_path / "broken.yaml"
     broken.write_text(FIXTURE.read_text().replace("what: garden", "what: nowhere"))
@@ -161,6 +195,8 @@ def test_real_story_loads_and_completes():
         state.run_auto_transitions()
 
     auto()
+    scene.use2("garden_key", "garden_gate")
+    scene.open("garden_gate")
     scene.talk("egeus", "What troubles you, old man?")
     auto()
     scene.talk("helena", "Why do you chase him through the brambles?")
@@ -171,13 +207,18 @@ def test_real_story_loads_and_completes():
     auto()
     scene.use("dians_bud")
     auto()
+    # Thread B (Titania/Bottom) first, in full...
+    scene.use2("flower", "titania")
+    auto()
+    scene.use2("donkey_head", "bottom")
+    auto()
+    # ...then Thread A (the lovers) - the two threads never depend on
+    # each other, so this order (or the reverse, or interleaved) all work.
     scene.use2("flower", "lysander")
     auto()
     scene.talk("oberon", "My lord, is something wrong?")
     auto()
     scene.use2("flower", "demetrius")
-    auto()
-    scene.use2("donkey_head", "bottom")
     auto()
     scene.use2("dians_bud", "lysander")
     auto()
@@ -188,4 +229,66 @@ def test_real_story_loads_and_completes():
     scene.use("broom")
     auto()
 
-    assert len(state.checkpoints) == len(state.transitions) == 18
+    # 19 "real" checkpoints reached; the 3 dead-end flavor dialogs were
+    # never touched, so transitions outnumbers checkpoints here.
+    assert len(state.checkpoints) == 19
+    assert len(state.transitions) == 22
+    assert state.game_over is True
+
+
+@pytest.mark.skipif(not REAL_STORY.exists(), reason="real story file not present")
+def test_real_story_titania_bottom_thread_is_independent_of_lovers_thread():
+    scene = load_story(REAL_STORY)
+    state = scene.state
+
+    def auto():
+        state.run_auto_transitions()
+
+    auto()
+    scene.talk("helena", "Why do you chase him through the brambles?")
+    auto()
+    scene.talk("oberon", "My lord, you sent for me?")
+    auto()
+    scene.use("flower")
+    auto()
+    scene.use2("flower", "titania")
+    auto()
+    scene.use2("donkey_head", "bottom")
+    auto()
+
+    # the whole Titania/Bottom subplot resolves without ever touching the
+    # lovers - proving the two threads are genuinely independent branches,
+    # not just a linear chain wearing a different order.
+    assert any(cp.id == "cp13_oberon_relents" for cp in state.checkpoints)
+    assert not any(cp.id == "cp06_lysander_anointed" for cp in state.checkpoints)
+
+
+@pytest.mark.skipif(not REAL_STORY.exists(), reason="real story file not present")
+def test_real_story_has_a_small_number_of_dead_end_checkpoints():
+    scene = load_story(REAL_STORY)
+    transitions = scene.state.transitions
+
+    # a checkpoint nobody lists as a prior/negation is either the story's
+    # actual ending (is_ending=True) or a pure dead end - a dialog that
+    # colors in a character without unlocking anything further.
+    referenced = {cp for t in transitions for cp in t.priors} | {
+        cp for t in transitions for cp in t.negations
+    }
+    unreferenced = [t for t in transitions if t.to not in referenced]
+    dead_ends = [t for t in unreferenced if not t.is_ending]
+
+    assert len(dead_ends) == 3
+    assert len(dead_ends) / len(transitions) < 0.15
+
+
+@pytest.mark.skipif(not REAL_STORY.exists(), reason="real story file not present")
+def test_real_story_garden_gate_blocks_movement_until_unlocked():
+    scene = load_story(REAL_STORY)
+    assert scene.move(Direction.EAST) is False
+
+    scene.use2("garden_key", "garden_gate")
+    assert scene.move(Direction.EAST) is False  # unlocked, but still closed
+
+    scene.open("garden_gate")
+    assert scene.move(Direction.EAST) is True
+    assert scene.current_tile.name == "forest_edge"
