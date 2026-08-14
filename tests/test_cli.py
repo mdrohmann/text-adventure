@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from textadv.cli import build_menu, run
+from textadv.cli import build_drop_menu, build_inspect_menu, build_menu, build_objects_menu, build_pickup_menu, run
 from textadv.loader import load_story
 from textadv.obj import Direction
 
@@ -40,57 +40,85 @@ def test_menu_does_not_offer_dialog_that_does_not_involve_the_player(scene):
     assert not any(l.startswith("Ask gossip_b") for l in _labels(scene))
 
 
-def test_menu_lists_inspect_for_everything_in_the_room(scene):
-    labels = _labels(scene)
-    assert "Inspect sage" in labels
-    assert "Inspect the key" in labels
-
-
-def test_menu_does_not_inspect_things_in_other_rooms(scene):
-    assert not any("chest" in l for l in _labels(scene))
-
-
 def test_menu_always_offers_inventory_and_look(scene):
     labels = _labels(scene)
     assert "Check your inventory" in labels
     assert "Look around again" in labels
 
 
-def test_menu_offers_pick_up_for_nearby_portable_objects(scene):
-    assert "Pick up the key" in _labels(scene)
-
-
-def test_menu_does_not_offer_pick_up_for_people(scene):
-    assert not any(l.startswith("Pick up sage") for l in _labels(scene))
-
-
-def test_picking_up_swaps_pick_up_for_drop_in_the_menu(scene):
-    [option] = [o for o in build_menu(scene) if o.label == "Pick up the key"]
+def _pick_up(scene, label: str) -> None:
+    [option] = [o for o in build_pickup_menu(scene) if o.label == label]
     option.perform()
 
-    labels = _labels(scene)
-    assert "Drop the key" in labels
-    assert "Pick up the key" not in labels
+
+def _drop(scene, label: str) -> None:
+    [option] = [o for o in build_drop_menu(scene) if o.label == label]
+    option.perform()
+
+
+def test_menu_offers_a_single_objects_entry_at_top_level(scene):
+    assert "Objects..." in _labels(scene)
+
+
+def test_objects_entry_absent_when_nothing_is_around():
+    from textadv.checkpoint import State
+    from textadv.obj import Tile
+    from textadv.player import Player
+    from textadv.scene import Scene
+
+    empty_room = Tile("void", [])
+    scene = Scene(empty_room, Player(), State([]))
+
+    assert "Objects..." not in _labels(scene)
+
+
+def test_objects_menu_offers_verb_selection(scene):
+    verb_labels = [o.label for o in build_objects_menu(scene)]
+    assert "Pick up..." in verb_labels
+    assert "Inspect..." in verb_labels
+    # nothing carried yet, so there's nothing to drop
+    assert "Drop..." not in verb_labels
+
+
+def test_pickup_menu_lists_nearby_portable_objects(scene):
+    assert "the key" in [o.label for o in build_pickup_menu(scene)]
+
+
+def test_pickup_menu_excludes_people(scene):
+    assert not any(l.startswith("sage") for l in [o.label for o in build_pickup_menu(scene)])
+
+
+def test_inspect_menu_lists_everything_in_the_room(scene):
+    labels = [o.label for o in build_inspect_menu(scene)]
+    assert "sage" in labels
+    assert "the key" in labels
+
+
+def test_inspect_menu_does_not_include_things_in_other_rooms(scene):
+    assert not any("chest" in l for l in [o.label for o in build_inspect_menu(scene)])
+
+
+def test_picking_up_moves_the_item_from_pick_up_menu_to_drop_menu(scene):
+    _pick_up(scene, "the key")
+
+    assert "the key" not in [o.label for o in build_pickup_menu(scene)]
+    assert "the key" in [o.label for o in build_drop_menu(scene)]
+    assert "Drop..." in [o.label for o in build_objects_menu(scene)]
 
 
 def test_carried_object_stays_inspectable_from_a_different_room(scene):
-    [option] = [o for o in build_menu(scene) if o.label == "Pick up the key"]
-    option.perform()
+    _pick_up(scene, "the key")
     scene.move(Direction.EAST)  # -> garden
 
-    assert "Inspect the key" in _labels(scene)
+    assert "the key" in [o.label for o in build_inspect_menu(scene)]
 
 
-def test_dropping_swaps_drop_for_pick_up_back_in_the_room(scene):
-    [pick_up] = [o for o in build_menu(scene) if o.label == "Pick up the key"]
-    pick_up.perform()
+def test_dropping_moves_the_item_back_to_pick_up_menu(scene):
+    _pick_up(scene, "the key")
+    _drop(scene, "the key")
 
-    [drop] = [o for o in build_menu(scene) if o.label == "Drop the key"]
-    drop.perform()
-
-    labels = _labels(scene)
-    assert "Pick up the key" in labels
-    assert "Drop the key" not in labels
+    assert "the key" in [o.label for o in build_pickup_menu(scene)]
+    assert "the key" not in [o.label for o in build_drop_menu(scene)]
 
 
 def test_menu_offers_use2_by_target_location_even_when_the_item_is_elsewhere():
@@ -116,8 +144,7 @@ def test_use2_works_when_the_item_was_actually_picked_up_and_carried_over():
     ask.perform()
     scene.state.run_auto_transitions()
 
-    [pick_up] = [o for o in build_menu(scene) if o.label == "Pick up the key"]
-    pick_up.perform()
+    _pick_up(scene, "the key")
     assert scene.get_object_by_name("key") in scene.player.inventory
 
     scene.move(Direction.EAST)  # -> garden, carrying the key
@@ -164,30 +191,41 @@ def test_auto_triggered_dialog_gets_a_meanwhile_prefix_and_speaker_attribution()
     assert "Word spreads through the garden like wildfire." in printed[0]
 
 
-def test_run_plays_through_the_fixture_story_via_numbered_choices():
-    # run() owns its Scene internally, so drive it by reading the numbered
-    # menu it just printed (the same transcript a real player would see)
-    # rather than hardcoding option positions or building a shadow Scene.
+def _make_driver(*responses: str):
+    """Build an (input_func, print_func, lines) trio that drives run() the
+    way a real player would: each response is matched against the most
+    recently printed numbered menu (so option positions never need to be
+    hardcoded), "b" means back out one level, and "q" is sent once the
+    scripted responses run out.
+    """
     lines: list[str] = []
+    queue = iter(responses)
 
     def fake_print(line: str) -> None:
         lines.append(line)
 
-    def pick(label_substring: str) -> str:
+    def fake_input(prompt: str) -> str:
+        try:
+            target = next(queue)
+        except StopIteration:
+            return "q"
+        if target == "b":
+            return "b"
         for line in reversed(lines):
             stripped = line.strip()
             prefix, sep, label = stripped.partition(". ")
-            if sep and prefix.isdigit() and label_substring in label:
+            if sep and prefix.isdigit() and target in label:
                 return prefix
-        raise AssertionError(f"no menu option contains {label_substring!r} in:\n" + "\n".join(lines))
+        raise AssertionError(f"no menu option contains {target!r} in:\n" + "\n".join(lines))
 
-    responses = iter(["Ask sage", "Go east", "Use the key on the chest"])
+    return fake_input, fake_print, lines
 
-    def fake_input(prompt: str) -> str:
-        try:
-            return pick(next(responses))
-        except StopIteration:
-            return "q"
+
+def test_run_plays_through_the_fixture_story_via_numbered_choices():
+    # run() owns its Scene internally, so drive it by reading the numbered
+    # menu it just printed (the same transcript a real player would see)
+    # rather than hardcoding option positions or building a shadow Scene.
+    fake_input, fake_print, lines = _make_driver("Ask sage", "Go east", "Use the key on the chest")
 
     run(FIXTURE, input_func=fake_input, print_func=fake_print)
 
@@ -195,6 +233,52 @@ def test_run_plays_through_the_fixture_story_via_numbered_choices():
     assert "sage nods knowingly" in joined
     assert "Word spreads through the garden" in joined
     assert "clicks satisfyingly open" in joined
+
+
+def test_run_can_pick_up_and_carry_an_item_through_the_nested_menu():
+    fake_input, fake_print, lines = _make_driver(
+        "Ask sage", "Objects...", "Pick up...", "the key", "b", "b",
+        "Go east", "Use the key on the chest",
+    )
+
+    run(FIXTURE, input_func=fake_input, print_func=fake_print)
+
+    joined = "\n".join(lines)
+    assert "You pick up" in joined
+    assert "clicks satisfyingly open" in joined
+
+
+def test_run_back_returns_to_the_parent_menu_without_quitting():
+    fake_input, fake_print, lines = _make_driver("Objects...", "b", "Ask sage")
+
+    run(FIXTURE, input_func=fake_input, print_func=fake_print)
+
+    # after backing out of Objects..., the top-level menu (with "Ask sage")
+    # must still be reachable - proves "b" didn't quit the whole game
+    assert "sage nods knowingly" in "\n".join(lines)
+
+
+def test_run_quit_from_a_nested_submenu_exits_the_whole_game():
+    fake_input, fake_print, lines = _make_driver("Objects...", "Pick up...")
+    # the driver sends "q" once its scripted responses are exhausted, so
+    # this quits from two levels deep
+
+    run(FIXTURE, input_func=fake_input, print_func=fake_print)
+
+    # nothing printed after the pick-up submenu (no bounce back to a parent
+    # menu before exiting)
+    assert lines[-1].strip() in ("b. Back", "q. Quit")
+
+
+def test_run_auto_backs_out_of_a_submenu_that_just_emptied():
+    # the hall in the fixture has exactly one pickupable item ("key") -
+    # taking it should empty the "Pick up..." submenu and bounce back to
+    # the verb menu on its own, rather than sitting on an empty list
+    fake_input, fake_print, lines = _make_driver("Objects...", "Pick up...", "the key")
+
+    run(FIXTURE, input_func=fake_input, print_func=fake_print)
+
+    assert "Nothing more here." in lines
 
 
 def test_run_stops_cleanly_on_eof():

@@ -7,7 +7,7 @@ from typing import Callable
 
 from textadv.checkpoint import DialogAction, Use1Action, Use2Action
 from textadv.loader import load_story
-from textadv.obj import Direction, Person
+from textadv.obj import Direction, Obj, Person
 from textadv.scene import Scene
 
 _DIRECTION_NAMES = {
@@ -33,7 +33,12 @@ def _speaker_line(name: str, line: str) -> str:
 @dataclass
 class MenuOption:
     label: str
-    perform: Callable[[], str | None]
+    perform: Callable[[], str | None] | None = None
+    submenu: Callable[[], list[MenuOption]] | None = None
+
+    def __post_init__(self) -> None:
+        if (self.perform is None) == (self.submenu is None):
+            raise ValueError("MenuOption requires exactly one of perform or submenu")
 
 
 def _print_auto_dialogs(scene: Scene, print_func: Callable[[str], None]) -> None:
@@ -58,24 +63,15 @@ def build_menu(scene: Scene) -> list[MenuOption]:
                 lambda d=direction: _do_move(scene, d),
             ))
 
+    if build_objects_menu(scene):
+        options.append(MenuOption("Objects...", submenu=lambda: build_objects_menu(scene)))
+
     nearby = scene.nearby_objects()
     carried = list(scene.player.inventory)
     reachable_set = set(nearby) | set(carried)
     people = [o for o in nearby if isinstance(o, Person)]
     nearby_things = [o for o in nearby if not isinstance(o, Person)]
     usable_things = nearby_things + carried
-
-    for thing in nearby_things:
-        options.append(MenuOption(
-            f"Pick up {_pretty(thing.display_name(definite=True))}",
-            lambda o=thing: scene.pick_up(o.name),
-        ))
-
-    for item in carried:
-        options.append(MenuOption(
-            f"Drop {_pretty(item.display_name(definite=True))}",
-            lambda o=item: scene.drop(o.name),
-        ))
 
     for thing in usable_things:
         if scene.state.get_transitions_for_action(Use1Action(thing)):
@@ -104,15 +100,54 @@ def build_menu(scene: Scene) -> list[MenuOption]:
                 lambda p=person, q=dialog.question, a=dialog.answer: _perform_ask(scene, p, q, a),
             ))
 
-    for obj in nearby + carried:
-        options.append(MenuOption(
-            f"Inspect {_pretty(obj.display_name(definite=True))}",
-            lambda o=obj: scene.inspect(o.name),
-        ))
+    options.append(MenuOption("Check your inventory", perform=lambda: _describe_inventory(scene)))
+    options.append(MenuOption("Look around again", perform=lambda: scene.describe_tile()))
 
-    options.append(MenuOption("Check your inventory", lambda: _describe_inventory(scene)))
-    options.append(MenuOption("Look around again", lambda: scene.describe_tile()))
+    return options
 
+
+def _pickup_targets(scene: Scene) -> list[Obj]:
+    return [o for o in scene.nearby_objects() if not isinstance(o, Person)]
+
+
+def _drop_targets(scene: Scene) -> list[Obj]:
+    return list(scene.player.inventory)
+
+
+def _inspect_targets(scene: Scene) -> list[Obj]:
+    return scene.nearby_objects() + list(scene.player.inventory)
+
+
+def build_pickup_menu(scene: Scene) -> list[MenuOption]:
+    return [
+        MenuOption(_pretty(o.display_name(definite=True)), perform=lambda o=o: scene.pick_up(o.name))
+        for o in _pickup_targets(scene)
+    ]
+
+
+def build_drop_menu(scene: Scene) -> list[MenuOption]:
+    return [
+        MenuOption(_pretty(o.display_name(definite=True)), perform=lambda o=o: scene.drop(o.name))
+        for o in _drop_targets(scene)
+    ]
+
+
+def build_inspect_menu(scene: Scene) -> list[MenuOption]:
+    return [
+        MenuOption(_pretty(o.display_name(definite=True)), perform=lambda o=o: scene.inspect(o.name))
+        for o in _inspect_targets(scene)
+    ]
+
+
+def build_objects_menu(scene: Scene) -> list[MenuOption]:
+    """Verb selection: Pick up / Inspect / Drop, each opening its own object list."""
+    options: list[MenuOption] = []
+    if _pickup_targets(scene):
+        options.append(MenuOption("Pick up...", submenu=lambda: build_pickup_menu(scene)))
+    if _inspect_targets(scene):
+        options.append(MenuOption("Inspect...", submenu=lambda: build_inspect_menu(scene)))
+    if _drop_targets(scene):
+        options.append(MenuOption("Drop...", submenu=lambda: build_drop_menu(scene)))
     return options
 
 
@@ -138,6 +173,59 @@ def _describe_inventory(scene: Scene) -> str:
     return "You are carrying: " + (", ".join(names) if names else "nothing")
 
 
+def _run_menu(
+    scene: Scene,
+    get_options: Callable[[], list[MenuOption]],
+    input_func: Callable[[str], str],
+    print_func: Callable[[str], None],
+    allow_back: bool,
+) -> bool:
+    """Show a menu, act on choices, recurse into submenus.
+
+    Returns False if the player quit (propagated out through every nesting
+    level), or True if they just backed out one level.
+    """
+    while True:
+        menu = get_options()
+        if not menu and allow_back:
+            print_func("Nothing more here.")
+            return True
+        print_func("")
+        print_func("What will you do?")
+        for i, option in enumerate(menu, start=1):
+            print_func(f"  {i}. {option.label}")
+        if allow_back:
+            print_func("  b. Back")
+        print_func("  q. Quit")
+
+        try:
+            choice = input_func("> ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print_func("")
+            return False
+
+        if choice in ("q", "quit", "exit"):
+            return False
+        if allow_back and choice in ("b", "back"):
+            return True
+
+        if not choice.isdigit() or not (1 <= int(choice) <= len(menu)):
+            print_func("Please pick a number from the menu (or 'q' to quit).")
+            continue
+
+        option = menu[int(choice) - 1]
+        if option.submenu is not None:
+            if not _run_menu(scene, option.submenu, input_func, print_func, allow_back=True):
+                return False
+            continue
+
+        result = option.perform() if option.perform else None
+        if result:
+            print_func(result)
+
+        _print_auto_dialogs(scene, print_func)
+
+
 def run(
     story_path: str | Path,
     input_func: Callable[[str], str] = input,
@@ -146,33 +234,7 @@ def run(
     scene = load_story(story_path)
     print_func(scene.describe_tile())
     _print_auto_dialogs(scene, print_func)
-
-    while True:
-        menu = build_menu(scene)
-        print_func("")
-        print_func("What will you do?")
-        for i, option in enumerate(menu, start=1):
-            print_func(f"  {i}. {option.label}")
-        print_func("  q. Quit")
-
-        try:
-            choice = input_func("> ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            print_func("")
-            return
-
-        if choice in ("q", "quit", "exit"):
-            return
-
-        if not choice.isdigit() or not (1 <= int(choice) <= len(menu)):
-            print_func("Please pick a number from the menu (or 'q' to quit).")
-            continue
-
-        result = menu[int(choice) - 1].perform()
-        if result:
-            print_func(result)
-
-        _print_auto_dialogs(scene, print_func)
+    _run_menu(scene, lambda: build_menu(scene), input_func, print_func, allow_back=False)
 
 
 def main() -> None:
