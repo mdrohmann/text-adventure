@@ -96,6 +96,37 @@ def test_load_story_end_to_end_playthrough_reaches_every_checkpoint():
     assert any(t.to.id == "cp02_gossip_spreads" for t in state.auto_log)
 
 
+def test_load_story_hides_a_gated_object_before_its_checkpoint():
+    scene = load_story(FIXTURE)
+    assert scene.get_object_by_name("secret_note") is None
+    assert all(o.name != "secret_note" for o in scene.nearby_objects())
+
+
+def test_load_story_resolves_appears_after_and_reveals_the_object_once_reached():
+    scene = load_story(FIXTURE)
+    cp = _checkpoint(scene, "cp01_greeted_sage")
+
+    scene.state.checkpoints.add(cp)
+    note = scene.get_object_by_name("secret_note")
+
+    assert note is not None
+    assert note.appears_after == {cp}
+    assert note in scene.nearby_objects()
+
+
+def test_load_story_raises_for_unknown_checkpoint_in_appears_after(tmp_path):
+    broken = tmp_path / "broken.yaml"
+    broken.write_text(
+        FIXTURE.read_text().replace(
+            "appears_after: [cp01_greeted_sage]",
+            "appears_after: [cp_does_not_exist]",
+        )
+    )
+
+    with pytest.raises(StoryLoadError):
+        load_story(broken)
+
+
 def test_load_story_raises_for_unknown_reference(tmp_path):
     broken = tmp_path / "broken.yaml"
     broken.write_text(FIXTURE.read_text().replace("what: garden", "what: nowhere"))

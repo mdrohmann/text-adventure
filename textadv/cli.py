@@ -88,6 +88,8 @@ def build_menu(scene: Scene) -> list[MenuOption]:
     for action in scene.state.action_to_transitions:
         if not isinstance(action, Use2Action) or action.on not in reachable_set:
             continue
+        if not scene.is_visible(action.what):
+            continue
         if scene.state.get_transitions_for_action(action):
             options.append(MenuOption(
                 f"Use {_pretty(action.what.display_name(definite=True))} on {_pretty(action.on.display_name(definite=True))}",

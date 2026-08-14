@@ -41,19 +41,29 @@ class Scene:
     def describe_tile(self) -> str:
         return self.current_tile.describe(details=True)
 
+    def is_visible(self, obj: Obj) -> bool:
+        """Whether obj's appears_after checkpoints (if any) have all been reached.
+
+        This is what lets a story introduce a prop or character partway
+        through - like Puck's donkey-head, which shouldn't be findable
+        before Oberon sends him off in a fury.
+        """
+        return obj.appears_after <= self.state.checkpoints
+
     def get_object_by_name(self, name: str) -> Obj | None:
         # carried items first, then walk the graph from the current tile to
         # all reachable objects, until we find one with name "name"
         for obj in self.player.inventory:
             if obj.name == name:
                 return obj
-        return find_walk(self.current_tile, lambda x: x.name == name)
+        return find_walk(self.current_tile, lambda x: x.name == name and self.is_visible(x))
 
     def nearby_objects(self) -> list[Obj]:
         """The people and objects located in the current tile (not further afield)."""
         return [
             r.what for r in self.current_tile.relates_to
             if not isinstance(r.relationship, Direction) and r.what is not self.player
+            and self.is_visible(r.what)
         ]
 
     def nearby_doors(self) -> list[OpenableObj]:

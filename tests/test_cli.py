@@ -95,6 +95,17 @@ def test_pickup_menu_lists_nearby_portable_objects(scene):
     assert "the key" in [o.label for o in build_pickup_menu(scene)]
 
 
+def test_pickup_menu_excludes_a_gated_object_before_its_checkpoint(scene):
+    assert not any("secret note" in o.label for o in build_pickup_menu(scene))
+
+
+def test_pickup_menu_includes_a_gated_object_once_its_checkpoint_is_reached(scene):
+    [ask] = [o for o in build_menu(scene) if o.label.startswith("Ask sage")]
+    ask.perform()
+
+    assert "the secret note" in [o.label for o in build_pickup_menu(scene)]
+
+
 def test_pickup_menu_excludes_people(scene):
     assert not any(l.startswith("sage") for l in [o.label for o in build_pickup_menu(scene)])
 

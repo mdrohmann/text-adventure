@@ -69,6 +69,54 @@ def locked_door_world():
     }
 
 
+@pytest.fixture
+def gated_object_world():
+    """A room with a locket that only appears once cp_found_locket is reached."""
+    room = Tile("room", [])
+    cp = Checkpoint("cp_found_locket")
+    locket = Obj("locket", room, [], appears_after={cp})
+    room.relates_to.append(Relationship(locket, OtherRelations.CONTAINS))
+
+    player = Player()
+    state = State([])
+    scene = Scene(room, player, state)
+
+    return {"scene": scene, "room": room, "locket": locket, "checkpoint": cp}
+
+
+def test_gated_object_is_hidden_from_nearby_objects_before_its_checkpoint(gated_object_world):
+    scene = gated_object_world["scene"]
+    assert gated_object_world["locket"] not in scene.nearby_objects()
+
+
+def test_gated_object_appears_once_its_checkpoint_is_reached(gated_object_world):
+    scene = gated_object_world["scene"]
+    scene.state.checkpoints.add(gated_object_world["checkpoint"])
+    assert gated_object_world["locket"] in scene.nearby_objects()
+
+
+def test_get_object_by_name_returns_none_for_a_gated_object_before_its_checkpoint(gated_object_world):
+    scene = gated_object_world["scene"]
+    assert scene.get_object_by_name("locket") is None
+
+
+def test_get_object_by_name_finds_a_gated_object_once_its_checkpoint_is_reached(gated_object_world):
+    scene = gated_object_world["scene"]
+    scene.state.checkpoints.add(gated_object_world["checkpoint"])
+    assert scene.get_object_by_name("locket") is gated_object_world["locket"]
+
+
+def test_inspect_a_gated_object_returns_none_before_its_checkpoint(gated_object_world):
+    scene = gated_object_world["scene"]
+    assert scene.inspect("locket") is None
+
+
+def test_ungated_objects_default_to_always_visible(two_room_world):
+    # Obj/Person default to an empty appears_after set, so nothing about
+    # existing (non-gated) content should change.
+    assert two_room_world["sandwich"].appears_after == set()
+
+
 def test_scene_starts_at_the_given_tile(two_room_world):
     scene = two_room_world["scene"]
     assert scene.current_tile is two_room_world["kitchen"]

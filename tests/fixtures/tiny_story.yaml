@@ -53,6 +53,12 @@ objects:
     description: A locked wooden chest.
     relates_to: []
 
+  - name: secret_note
+    parent: hall
+    description: A note tucked under a loose stone.
+    relates_to: []
+    appears_after: [cp01_greeted_sage]
+
 checkpoints:
   - id: cp01_greeted_sage
   - id: cp02_gossip_spreads
