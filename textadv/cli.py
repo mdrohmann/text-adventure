@@ -254,6 +254,11 @@ def _run_menu(
 
         _print_auto_dialogs(scene, print_func)
 
+        if scene.state.game_over:
+            print_func("")
+            print_func("THE END!")
+            return False
+
 
 def run(
     story_path: str | Path,
@@ -263,6 +268,12 @@ def run(
     scene = load_story(story_path)
     print_func(scene.describe_tile())
     _print_auto_dialogs(scene, print_func)
+
+    if scene.state.game_over:
+        print_func("")
+        print_func("THE END!")
+        return
+
     _run_menu(scene, lambda: build_menu(scene), input_func, print_func, allow_back=False)
 
 

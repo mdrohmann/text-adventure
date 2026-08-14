@@ -21,6 +21,10 @@ tiles:
       - what: hall
         relationship: WEST
 
+  - name: shed
+    description: A cramped little shed, dark until a lantern is lit.
+    relates_to: []
+
 people:
   - name: hero
     parent: hall
@@ -58,6 +62,26 @@ objects:
     description: A note tucked under a loose stone.
     relates_to: []
     appears_after: [cp01_greeted_sage]
+
+  - name: shed_key
+    parent: garden
+    description: A small iron key, half-buried under a flowerpot.
+    relates_to: []
+
+  - name: lantern
+    parent: shed
+    description: An unlit lantern, hanging from a nail.
+    relates_to: []
+
+doors:
+  - name: shed_door
+    description: A locked shed door, north of the hall.
+    required_key: shed_key
+    relates_to:
+      - what: hall
+        relationship: NORTH
+      - what: shed
+        relationship: SOUTH
 
 checkpoints:
   - id: cp01_greeted_sage
@@ -98,3 +122,4 @@ transitions:
       "on": chest
     dialog: null
     result: You turn the key in the chest's lock. It clicks satisfyingly open.
+    is_ending: true

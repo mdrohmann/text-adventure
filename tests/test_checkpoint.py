@@ -58,7 +58,7 @@ def test_dialog_action_pairs_two_people():
     assert action.person2 is egeus
 
 
-def _transition(action, priors=(), negations=(), to_id="cp_done", result="done"):
+def _transition(action, priors=(), negations=(), to_id="cp_done", result="done", is_ending=False):
     return Transition(
         to=Checkpoint(to_id),
         priors=set(priors),
@@ -66,6 +66,7 @@ def _transition(action, priors=(), negations=(), to_id="cp_done", result="done")
         action=action,
         dialog=None,
         result=result,
+        is_ending=is_ending,
     )
 
 
@@ -137,6 +138,49 @@ def test_transition_applies_checkpoint_and_returns_result():
 
     assert result == "You eat the sandwich."
     assert t.to in state.checkpoints
+
+
+def test_transition_defaults_to_not_ending_the_game():
+    sandwich = Obj("sandwich", None, [])
+    t = _transition(Use1Action(sandwich))
+    assert t.is_ending is False
+
+
+def test_state_starts_with_game_not_over():
+    state = State([])
+    assert state.game_over is False
+
+
+def test_firing_an_ending_transition_sets_game_over():
+    sandwich = Obj("sandwich", None, [])
+    t = _transition(Use1Action(sandwich), is_ending=True)
+    state = State([t])
+
+    state.transition(t)
+
+    assert state.game_over is True
+
+
+def test_firing_a_non_ending_transition_leaves_game_over_false():
+    sandwich = Obj("sandwich", None, [])
+    t = _transition(Use1Action(sandwich), is_ending=False)
+    state = State([t])
+
+    state.transition(t)
+
+    assert state.game_over is False
+
+
+def test_an_invalid_ending_transition_does_not_set_game_over():
+    sandwich = Obj("sandwich", None, [])
+    prior = Checkpoint("cp_prior")
+    t = _transition(Use1Action(sandwich), priors=[prior], is_ending=True)
+    state = State([t])
+
+    result = state.transition(t)
+
+    assert result is None
+    assert state.game_over is False
 
 
 def test_transition_returns_none_and_leaves_state_unchanged_when_invalid():

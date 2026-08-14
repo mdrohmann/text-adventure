@@ -274,6 +274,29 @@ def test_run_plays_through_the_fixture_story_via_numbered_choices():
     assert "clicks satisfyingly open" in joined
 
 
+def test_run_prints_the_end_and_stops_once_the_story_ends():
+    # opening the chest is tiny_story's ending beat
+    fake_input, fake_print, lines = _make_driver("Ask sage", "Go east", "Use the key on the chest")
+
+    run(FIXTURE, input_func=fake_input, print_func=fake_print)
+
+    assert lines[-1] == "THE END!"
+    # no further menu was printed after the ending fired
+    assert not any(l.strip() == "What will you do?" for l in lines[lines.index("THE END!"):])
+
+
+def test_run_does_not_ask_for_more_input_once_the_story_ends():
+    # a queued response is left unconsumed after the ending beat - if run()
+    # looped back for another prompt, it would print another menu (and fail
+    # to parse "b" as a valid choice at the root level), so the transcript
+    # would no longer end on "THE END!"
+    fake_input, fake_print, lines = _make_driver("Ask sage", "Go east", "Use the key on the chest", "b")
+
+    run(FIXTURE, input_func=fake_input, print_func=fake_print)
+
+    assert lines[-1] == "THE END!"
+
+
 def test_run_can_pick_up_and_carry_an_item_through_the_nested_menu():
     fake_input, fake_print, lines = _make_driver(
         "Ask sage", "Objects...", "Pick up...", "the key", "b", "b",

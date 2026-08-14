@@ -60,6 +60,7 @@ class Transition:
     action: Action   # The action that allows this transition
     dialog: None | Dialog
     result: str
+    is_ending: bool = False  # firing this transition ends the story
 
 
 class State:
@@ -68,6 +69,7 @@ class State:
         self.transitions = transitions
         self.player = player
         self.auto_log: list[Transition] = []
+        self.game_over = False
         att: dict[Action, list[Transition]] = {}
         for t in transitions:
             att.setdefault(t.action, []).append(t)
@@ -89,6 +91,8 @@ class State:
             return None
 
         self.checkpoints.add(t.to)
+        if t.is_ending:
+            self.game_over = True
         return t.result
 
     def _is_npc_only_dialog(self, t: Transition) -> bool:

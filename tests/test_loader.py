@@ -4,7 +4,7 @@ import pytest
 
 from textadv.checkpoint import DialogAction, Use2Action
 from textadv.loader import StoryLoadError, load_story
-from textadv.obj import Direction, Obj, OtherRelations, Person, Tile
+from textadv.obj import Direction, Obj, OpenableObj, OtherRelations, Person, Tile
 from textadv.player import Player
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tiny_story.yaml"
@@ -94,6 +94,23 @@ def test_load_story_end_to_end_playthrough_reaches_every_checkpoint():
     # the gossip_a/gossip_b conversation never involves the hero, so it
     # must have resolved on its own
     assert any(t.to.id == "cp02_gossip_spreads" for t in state.auto_log)
+    # opening the chest is the fixture's ending beat
+    assert state.game_over is True
+
+
+def test_load_story_parses_is_ending_on_transitions():
+    scene = load_story(FIXTURE)
+    by_checkpoint = {t.to.id: t for t in scene.state.transitions}
+
+    assert by_checkpoint["cp03_chest_opened"].is_ending is True
+    assert by_checkpoint["cp01_greeted_sage"].is_ending is False
+
+
+def test_load_story_defaults_is_ending_to_false_when_absent():
+    scene = load_story(FIXTURE)
+    for t in scene.state.transitions:
+        if t.to.id != "cp03_chest_opened":
+            assert t.is_ending is False
 
 
 def test_load_story_hides_a_gated_object_before_its_checkpoint():
