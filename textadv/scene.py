@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Callable
 
 from textadv.checkpoint import Dialog, DialogAction, State, Use1Action, Use2Action
-from textadv.obj import Direction, Obj, OpenableObj, Person, Tile
+from textadv.obj import Direction, Obj, OpenableObj, OtherRelations, Person, Relationship, Tile
 from textadv.player import Player
 
 
@@ -39,12 +39,47 @@ class Scene:
         return True
 
     def describe_tile(self) -> str:
-        return self.current_tile.describe()
+        return self.current_tile.describe(details=True)
 
     def get_object_by_name(self, name: str) -> Obj | None:
-        # walk graph from current tile to all reachable objects, until we find one with name "name"
-
+        # carried items first, then walk the graph from the current tile to
+        # all reachable objects, until we find one with name "name"
+        for obj in self.player.inventory:
+            if obj.name == name:
+                return obj
         return find_walk(self.current_tile, lambda x: x.name == name)
+
+    def nearby_objects(self) -> list[Obj]:
+        """The people and objects located in the current tile (not further afield)."""
+        return [
+            r.what for r in self.current_tile.relates_to
+            if not isinstance(r.relationship, Direction) and r.what is not self.player
+        ]
+
+    def pick_up(self, name: str) -> str | None:
+        """ pick up a portable object and carry it in the inventory """
+        obj = self.get_object_by_name(name)
+        if obj is None or isinstance(obj, (Tile, Person)):
+            return None
+        if obj in self.player.inventory:
+            return f"You are already carrying {obj.display_name(definite=True)}."
+
+        if obj.parent is not None:
+            obj.parent.relates_to = [r for r in obj.parent.relates_to if r.what is not obj]
+        obj.parent = self.player
+        self.player.inventory.add(obj)
+        return f"You pick up {obj.display_name()}."
+
+    def drop(self, name: str) -> str | None:
+        """ set a carried object down in the current tile """
+        obj = self.get_object_by_name(name)
+        if obj is None or obj not in self.player.inventory:
+            return None
+
+        self.player.inventory.discard(obj)
+        obj.parent = self.current_tile
+        self.current_tile.relates_to.append(Relationship(obj, OtherRelations.CONTAINS))
+        return f"You set down {obj.display_name(definite=True)}."
 
     def inspect(self, name: str) -> str | None:
         obj = self.get_object_by_name(name)

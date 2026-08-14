@@ -18,10 +18,24 @@ class Action:
     pass
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class DialogAction(Action):
+    """A conversation between two people.
+
+    Equality/hashing is order-independent - a conversation between Puck and
+    Oberon is the same action regardless of which one a story author lists
+    first, so it can be looked up either way.
+    """
     person1: Person
     person2: Person
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, DialogAction):
+            return NotImplemented
+        return {self.person1, self.person2} == {other.person1, other.person2}
+
+    def __hash__(self) -> int:
+        return hash(frozenset((self.person1, self.person2)))
 
 
 @dataclass(frozen=True)
@@ -49,16 +63,19 @@ class Transition:
 
 
 class State:
-    def __init__(self, transitions: list[Transition]) -> None:
+    def __init__(self, transitions: list[Transition], player: Person | None = None) -> None:
         self.checkpoints: set[Checkpoint] = set()
         self.transitions = transitions
+        self.player = player
+        self.auto_log: list[Transition] = []
         att: dict[Action, list[Transition]] = {}
         for t in transitions:
             att.setdefault(t.action, []).append(t)
         self.action_to_transitions = att
 
     def is_transition_valid(self, t: Transition) -> bool:
-        return (len(t.priors - self.checkpoints) == 0
+        return (t.to not in self.checkpoints
+            and len(t.priors - self.checkpoints) == 0
             and len(t.negations & self.checkpoints) == 0)
 
     def get_transitions_for_action(self, action: Action) -> list[Transition]:
@@ -73,3 +90,38 @@ class State:
 
         self.checkpoints.add(t.to)
         return t.result
+
+    def _is_npc_only_dialog(self, t: Transition) -> bool:
+        """A dialog that neither involves the player nor was chosen by them.
+
+        These are conversations happening "off-screen" between other
+        characters - the story should move them along on its own instead
+        of waiting for the hero to trigger them.
+        """
+        if self.player is None or not isinstance(t.action, DialogAction):
+            return False
+        return self.player not in (t.action.person1, t.action.person2)
+
+    def run_auto_transitions(self) -> list[Transition]:
+        """Fire every currently-valid NPC-to-NPC dialog, to a fixed point.
+
+        Firing one transition can satisfy the priors of another, so this
+        keeps scanning until nothing new becomes valid. Each fired
+        transition is appended to `auto_log` and returned, in the order
+        it fired, so callers can narrate what just happened.
+        """
+        fired: list[Transition] = []
+        progressed = True
+        while progressed:
+            progressed = False
+            for t in self.transitions:
+                if not self._is_npc_only_dialog(t):
+                    continue
+                if not self.is_transition_valid(t):
+                    continue
+                self.transition(t)
+                self.auto_log.append(t)
+                fired.append(t)
+                progressed = True
+                break
+        return fired

@@ -36,6 +36,20 @@ def test_use2_action_distinguishes_what_and_on():
     assert Use2Action(knife, bread) != Use2Action(bread, knife)
 
 
+def test_dialog_action_equality_is_order_independent():
+    puck = Person("puck", None, [])
+    oberon = Person("oberon", None, [])
+    assert DialogAction(puck, oberon) == DialogAction(oberon, puck)
+    assert hash(DialogAction(puck, oberon)) == hash(DialogAction(oberon, puck))
+
+
+def test_dialog_action_inequality_for_different_pairs():
+    puck = Person("puck", None, [])
+    oberon = Person("oberon", None, [])
+    titania = Person("titania", None, [])
+    assert DialogAction(puck, oberon) != DialogAction(puck, titania)
+
+
 def test_dialog_action_pairs_two_people():
     puck = Person("puck", None, [])
     egeus = Person("egeus", None, [])
@@ -153,3 +167,103 @@ def test_transition_can_carry_a_dialog():
 
     [valid] = state.get_transitions_for_action(DialogAction(puck, egeus))
     assert valid.dialog.question == "What troubles you?"
+
+
+def test_transition_does_not_refire_once_its_checkpoint_is_reached():
+    sandwich = Obj("sandwich", None, [])
+    t = _transition(Use1Action(sandwich), result="You eat the sandwich.")
+    state = State([t])
+
+    assert state.transition(t) == "You eat the sandwich."
+    assert state.transition(t) is None
+    assert state.is_transition_valid(t) is False
+
+
+def _npc_dialog_state(hero, priors=()):
+    a = Person("gossip_a", None, [])
+    b = Person("gossip_b", None, [])
+    t = Transition(
+        to=Checkpoint("cp_gossip"),
+        priors=set(priors),
+        negations=set(),
+        action=DialogAction(a, b),
+        dialog=None,
+        result="Word spreads through the garden.",
+    )
+    return State([t], player=hero), t, a, b
+
+
+def test_run_auto_transitions_fires_dialogs_that_do_not_involve_the_player():
+    hero = Person("hero", None, [])
+    state, t, a, b = _npc_dialog_state(hero)
+
+    fired = state.run_auto_transitions()
+
+    assert fired == [t]
+    assert t.to in state.checkpoints
+    assert state.auto_log == [t]
+
+
+def test_run_auto_transitions_ignores_dialogs_involving_the_player():
+    hero = Person("hero", None, [])
+    a = Person("sage", None, [])
+    t = Transition(
+        to=Checkpoint("cp_hero_dialog"),
+        priors=set(),
+        negations=set(),
+        action=DialogAction(hero, a),
+        dialog=None,
+        result="You speak with the sage.",
+    )
+    state = State([t], player=hero)
+
+    assert state.run_auto_transitions() == []
+    assert state.checkpoints == set()
+    assert state.auto_log == []
+
+
+def test_run_auto_transitions_does_nothing_without_a_configured_player():
+    a = Person("gossip_a", None, [])
+    b = Person("gossip_b", None, [])
+    t = Transition(
+        to=Checkpoint("cp_gossip"),
+        priors=set(),
+        negations=set(),
+        action=DialogAction(a, b),
+        dialog=None,
+        result="Word spreads through the garden.",
+    )
+    state = State([t])  # no player configured
+
+    assert state.run_auto_transitions() == []
+    assert state.checkpoints == set()
+
+
+def test_run_auto_transitions_chains_through_newly_satisfied_priors():
+    hero = Person("hero", None, [])
+    a = Person("gossip_a", None, [])
+    b = Person("gossip_b", None, [])
+    c = Person("gossip_c", None, [])
+    first = Transition(
+        to=Checkpoint("cp_first"), priors=set(), negations=set(),
+        action=DialogAction(a, b), dialog=None, result="First rumor spreads.",
+    )
+    second = Transition(
+        to=Checkpoint("cp_second"), priors={first.to}, negations=set(),
+        action=DialogAction(b, c), dialog=None, result="Second rumor spreads.",
+    )
+    state = State([first, second], player=hero)
+
+    fired = state.run_auto_transitions()
+
+    assert fired == [first, second]
+    assert {first.to, second.to} <= state.checkpoints
+
+
+def test_run_auto_transitions_is_idempotent_once_drained():
+    hero = Person("hero", None, [])
+    state, t, a, b = _npc_dialog_state(hero)
+
+    state.run_auto_transitions()
+    assert state.run_auto_transitions() == []
+    assert state.auto_log == [t]

@@ -1,0 +1,94 @@
+title: Tiny Test Story
+synopsis: >
+  A minimal story used only to exercise the loader, the auto-transition
+  engine, and the CLI in tests.
+
+start:
+  tile: hall
+  player: hero
+  inventory: []
+
+tiles:
+  - name: hall
+    description: A small stone hall.
+    relates_to:
+      - what: garden
+        relationship: EAST
+
+  - name: garden
+    description: A quiet garden.
+    relates_to:
+      - what: hall
+        relationship: WEST
+
+people:
+  - name: hero
+    parent: hall
+    description: You, the hero of this small story.
+    relates_to: []
+
+  - name: sage
+    parent: hall
+    description: An old sage who knows things.
+    relates_to: []
+
+  - name: gossip_a
+    parent: garden
+    description: A gossiping townsfolk.
+    relates_to: []
+
+  - name: gossip_b
+    parent: garden
+    description: Another gossiping townsfolk.
+    relates_to: []
+
+objects:
+  - name: key
+    parent: hall
+    description: A small brass key.
+    relates_to: []
+
+  - name: chest
+    parent: garden
+    description: A locked wooden chest.
+    relates_to: []
+
+checkpoints:
+  - id: cp01_greeted_sage
+  - id: cp02_gossip_spreads
+  - id: cp03_chest_opened
+
+transitions:
+  - to: cp01_greeted_sage
+    priors: []
+    negations: []
+    action:
+      type: dialog
+      person1: hero
+      person2: sage
+    dialog:
+      question: What news?
+      answer: The garden gate is unlocked, they say - and a chest waits inside it.
+    result: The sage nods knowingly.
+
+  - to: cp02_gossip_spreads
+    priors: [cp01_greeted_sage]
+    negations: []
+    action:
+      type: dialog
+      person1: gossip_a
+      person2: gossip_b
+    dialog:
+      question: Did you hear?
+      answer: Yes, everyone knows by now!
+    result: Word spreads through the garden like wildfire.
+
+  - to: cp03_chest_opened
+    priors: [cp02_gossip_spreads]
+    negations: []
+    action:
+      type: use2
+      what: key
+      "on": chest
+    dialog: null
+    result: You turn the key in the chest's lock. It clicks satisfyingly open.

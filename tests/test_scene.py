@@ -84,6 +84,117 @@ def test_get_object_by_name_returns_none_for_unknown_name(two_room_world):
     assert scene.get_object_by_name("nonexistent") is None
 
 
+def test_pick_up_moves_object_into_inventory(two_room_world):
+    scene = two_room_world["scene"]
+    sandwich = two_room_world["sandwich"]
+
+    scene.pick_up("sandwich")
+
+    assert sandwich in scene.player.inventory
+    assert sandwich.parent is scene.player
+
+
+def test_pick_up_removes_object_from_its_former_location(two_room_world):
+    scene = two_room_world["scene"]
+    sandwich = two_room_world["sandwich"]
+    kitchen = two_room_world["kitchen"]
+
+    scene.pick_up("sandwich")
+
+    assert all(r.what is not sandwich for r in kitchen.relates_to)
+    assert sandwich not in scene.nearby_objects()
+
+
+def test_pick_up_returns_a_narrative_message(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.pick_up("sandwich") == "You pick up a sandwich."
+
+
+def test_pick_up_unknown_object_returns_none(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.pick_up("nonexistent") is None
+
+
+def test_pick_up_a_person_is_refused(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.pick_up("bob") is None
+
+
+def test_pick_up_a_tile_is_refused(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.pick_up("garden") is None
+
+
+def test_pick_up_already_carried_object_is_a_no_op_with_a_message(two_room_world):
+    scene = two_room_world["scene"]
+    scene.pick_up("sandwich")
+    result = scene.pick_up("sandwich")
+    assert result == "You are already carrying the sandwich."
+    assert len(scene.player.inventory) == 1
+
+
+def test_carried_objects_are_findable_from_any_tile(two_room_world):
+    scene = two_room_world["scene"]
+    two_room_world["door"].is_open = True
+    scene.pick_up("sandwich")
+
+    scene.move(Direction.NORTH)  # kitchen -> garden
+
+    assert scene.get_object_by_name("sandwich") is two_room_world["sandwich"]
+
+
+def test_drop_moves_object_back_into_the_current_tile(two_room_world):
+    scene = two_room_world["scene"]
+    sandwich = two_room_world["sandwich"]
+    two_room_world["door"].is_open = True
+
+    scene.pick_up("sandwich")
+    scene.move(Direction.NORTH)  # kitchen -> garden
+    result = scene.drop("sandwich")
+
+    assert result == "You set down the sandwich."
+    assert sandwich not in scene.player.inventory
+    assert sandwich.parent is scene.current_tile
+    assert sandwich in scene.nearby_objects()
+
+
+def test_drop_object_not_carried_returns_none(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.drop("sandwich") is None
+
+
+def test_drop_unknown_object_returns_none(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.drop("nonexistent") is None
+
+
+def test_nearby_objects_only_includes_things_in_the_current_tile(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.nearby_objects() == [two_room_world["sandwich"]]
+
+
+def test_nearby_objects_excludes_tile_exits(two_room_world):
+    scene = two_room_world["scene"]
+    two_room_world["door"].is_open = True
+    assert all(o.name != "door" for o in scene.nearby_objects())
+
+
+def test_nearby_objects_changes_as_the_player_moves(two_room_world):
+    scene = two_room_world["scene"]
+    two_room_world["door"].is_open = True
+    scene.move(Direction.NORTH)
+    assert scene.nearby_objects() == [two_room_world["bob"]]
+
+
+def test_nearby_objects_excludes_the_player():
+    kitchen = Tile("kitchen", [])
+    player = Player()
+    kitchen.relates_to.append(Relationship(player, OtherRelations.NEAR))
+    scene = Scene(kitchen, player, State([]))
+
+    assert player not in scene.nearby_objects()
+
+
 def test_find_walk_handles_cyclic_graphs_without_recursing_forever():
     a = Tile("a", [])
     b = Tile("b", [])

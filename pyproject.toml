@@ -3,7 +3,12 @@ name = "text-adventure"
 version = "0.1.0"
 description = "A small text-adventure engine"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pyyaml>=6.0.3",
+]
+
+[project.scripts]
+textadv = "textadv.cli:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

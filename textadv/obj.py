@@ -49,11 +49,12 @@ class Relationship:
     relationship: Direction | OtherRelations
 
 class Obj:
-    
-    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship]) -> None:
+
+    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship], description: str | None = None) -> None:
         self.name = name
         self.parent = parent
         self.relates_to = relates_to
+        self.description = description
 
     def has_relation(self, relationship: Direction | OtherRelations) -> bool:
         return any(r.relationship == relationship for r in self.relates_to)
@@ -73,15 +74,19 @@ class Obj:
 
     def describe(self, details: bool=False) -> str:
         if not details:
-            return f"{self.name}"
+            return self.description if self.description else f"{self.name}"
+
+        if self.description:
+            sentences = [self.description]
+        else:
+            heading = self.display_name(definite=True)
+            sentences = [f"{heading[:1].upper()}{heading[1:]}."]
 
         grouped: dict[Direction | OtherRelations, list[str]] = {}
         for rel in self.relates_to:
             definite = isinstance(rel.relationship, Direction)
             grouped.setdefault(rel.relationship, []).append(rel.what.display_name(definite))
 
-        heading = self.display_name(definite=True)
-        sentences = [f"{heading[:1].upper()}{heading[1:]}."]
         for relationship, names in grouped.items():
             phrase = _RELATION_PHRASES.get(relationship, "Connected to {}.")
             sentences.append(phrase.format(_join_names(names)))
@@ -89,8 +94,8 @@ class Obj:
 
 class OpenableObj(Obj):
 
-    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship]) -> None:
-        super().__init__(name, parent, relates_to)
+    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship], description: str | None = None) -> None:
+        super().__init__(name, parent, relates_to, description)
         self.is_open = False
 
 
@@ -99,8 +104,8 @@ class Tile(Obj):
     """
     Tile represents a part of the scene, such as a room or a distinct part of the environment such as a meadow, or a place under a tree...
     """
-    def __init__(self, name: str, relates_to: list[Relationship]) -> None:
-        super().__init__(name, None, relates_to)
+    def __init__(self, name: str, relates_to: list[Relationship], description: str | None = None) -> None:
+        super().__init__(name, None, relates_to, description)
 
     def display_name(self, definite: bool = False) -> str:
         # a place is always specific - "the kitchen", never "a kitchen"
@@ -110,8 +115,8 @@ class Person(Obj):
     """
     Person represents a character in the scene, such as a player or an NPC.
     """
-    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship]) -> None:
-        super().__init__(name, parent, relates_to)
+    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship], description: str | None = None) -> None:
+        super().__init__(name, parent, relates_to, description)
 
     def display_name(self, definite: bool = False) -> str:
         # a person's name is a proper noun - no article
