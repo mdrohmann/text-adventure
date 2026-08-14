@@ -2,9 +2,20 @@ from pathlib import Path
 
 import pytest
 
-from textadv.cli import build_drop_menu, build_inspect_menu, build_menu, build_objects_menu, build_pickup_menu, run
+from textadv.checkpoint import State
+from textadv.cli import (
+    build_drop_menu,
+    build_inspect_menu,
+    build_menu,
+    build_objects_menu,
+    build_open_menu,
+    build_pickup_menu,
+    run,
+)
 from textadv.loader import load_story
-from textadv.obj import Direction
+from textadv.obj import Direction, Obj, OpenableObj, OtherRelations, Relationship, Tile
+from textadv.player import Player
+from textadv.scene import Scene
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tiny_story.yaml"
 
@@ -310,3 +321,69 @@ def test_run_reprompts_on_out_of_range_choice():
     lines: list[str] = []
     run(FIXTURE, input_func=fake_input, print_func=lines.append)
     assert any("pick a number" in l for l in lines)
+
+
+def _locked_door_scene():
+    """hall <-iron_door (locked, needs brass_key)-> vault, key in the hall."""
+    hall = Tile("hall", [])
+    vault = Tile("vault", [])
+    key = Obj("brass_key", hall, [])
+    door = OpenableObj("iron_door", None, [
+        Relationship(hall, Direction.SOUTH),
+        Relationship(vault, Direction.NORTH),
+    ], required_key=key)
+    hall.relates_to.append(Relationship(door, Direction.NORTH))
+    hall.relates_to.append(Relationship(key, OtherRelations.CONTAINS))
+    vault.relates_to.append(Relationship(door, Direction.SOUTH))
+
+    return Scene(hall, Player(), State([]))
+
+
+def test_use_key_on_door_option_offered_when_both_reachable():
+    scene = _locked_door_scene()
+    assert "Use the brass key on the iron door" in _labels(scene)
+
+
+def test_use_key_on_door_option_absent_once_unlocked():
+    scene = _locked_door_scene()
+    [option] = [o for o in build_menu(scene) if o.label == "Use the brass key on the iron door"]
+    option.perform()
+
+    assert "Use the brass key on the iron door" not in _labels(scene)
+
+
+def test_open_verb_absent_while_locked():
+    scene = _locked_door_scene()
+    assert "Open..." not in [o.label for o in build_objects_menu(scene)]
+
+
+def test_open_verb_present_once_unlocked():
+    scene = _locked_door_scene()
+    [unlock] = [o for o in build_menu(scene) if o.label == "Use the brass key on the iron door"]
+    unlock.perform()
+
+    assert "Open..." in [o.label for o in build_objects_menu(scene)]
+    assert "the iron door" in [o.label for o in build_open_menu(scene)]
+
+
+def test_performing_open_menu_option_opens_the_door_and_allows_movement():
+    scene = _locked_door_scene()
+    [unlock] = [o for o in build_menu(scene) if o.label == "Use the brass key on the iron door"]
+    unlock.perform()
+
+    [open_option] = [o for o in build_open_menu(scene) if o.label == "the iron door"]
+    result = open_option.perform()
+
+    assert result == "You open the iron_door."
+    assert scene.move(Direction.NORTH) is True
+    assert scene.current_tile.name == "vault"
+
+
+def test_open_verb_disappears_from_objects_menu_once_door_is_open():
+    scene = _locked_door_scene()
+    [unlock] = [o for o in build_menu(scene) if o.label == "Use the brass key on the iron door"]
+    unlock.perform()
+    [open_option] = [o for o in build_open_menu(scene) if o.label == "the iron door"]
+    open_option.perform()
+
+    assert "Open..." not in [o.label for o in build_objects_menu(scene)]

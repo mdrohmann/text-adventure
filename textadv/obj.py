@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from textadv.checkpoint import Checkpoint
 
 class Direction(Enum):
     NORTH = 1
@@ -50,11 +54,19 @@ class Relationship:
 
 class Obj:
 
-    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship], description: str | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        parent: Obj | None,
+        relates_to: list[Relationship],
+        description: str | None = None,
+        appears_after: set[Checkpoint] | None = None,
+    ) -> None:
         self.name = name
         self.parent = parent
         self.relates_to = relates_to
         self.description = description
+        self.appears_after = appears_after if appears_after is not None else set()
 
     def has_relation(self, relationship: Direction | OtherRelations) -> bool:
         return any(r.relationship == relationship for r in self.relates_to)
@@ -94,9 +106,18 @@ class Obj:
 
 class OpenableObj(Obj):
 
-    def __init__(self, name: str, parent: Obj | None, relates_to: list[Relationship], description: str | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        parent: Obj | None,
+        relates_to: list[Relationship],
+        description: str | None = None,
+        required_key: Obj | None = None,
+    ) -> None:
         super().__init__(name, parent, relates_to, description)
         self.is_open = False
+        self.required_key = required_key
+        self.is_locked = required_key is not None
 
 
 

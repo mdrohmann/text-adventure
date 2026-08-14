@@ -115,6 +115,19 @@ def test_openable_obj_is_an_obj_and_can_be_opened():
     assert door.is_open is True
 
 
+def test_openable_obj_without_a_key_starts_unlocked():
+    door = OpenableObj("door", None, [])
+    assert door.required_key is None
+    assert door.is_locked is False
+
+
+def test_openable_obj_with_a_key_starts_locked():
+    key = Obj("key", None, [])
+    door = OpenableObj("door", None, [], required_key=key)
+    assert door.required_key is key
+    assert door.is_locked is True
+
+
 def test_tile_forces_parent_to_none():
     kitchen = Tile("kitchen", [Relationship(Tile("garden", []), Direction.EAST)])
     assert kitchen.parent is None

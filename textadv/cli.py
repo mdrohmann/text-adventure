@@ -7,7 +7,7 @@ from typing import Callable
 
 from textadv.checkpoint import DialogAction, Use1Action, Use2Action
 from textadv.loader import load_story
-from textadv.obj import Direction, Obj, Person
+from textadv.obj import Direction, Obj, OpenableObj, Person
 from textadv.scene import Scene
 
 _DIRECTION_NAMES = {
@@ -68,7 +68,8 @@ def build_menu(scene: Scene) -> list[MenuOption]:
 
     nearby = scene.nearby_objects()
     carried = list(scene.player.inventory)
-    reachable_set = set(nearby) | set(carried)
+    doors = scene.nearby_doors()
+    reachable_set = set(nearby) | set(carried) | set(doors)
     people = [o for o in nearby if isinstance(o, Person)]
     nearby_things = [o for o in nearby if not isinstance(o, Person)]
     usable_things = nearby_things + carried
@@ -93,6 +94,16 @@ def build_menu(scene: Scene) -> list[MenuOption]:
                 lambda w=action.what, o=action.on: scene.use2(w.name, o.name),
             ))
 
+    # Unlocking a locked OpenableObj is a generic engine mechanic, not
+    # something a story needs to author a transition for - offer it
+    # whenever both the door and its key are reachable.
+    for candidate in reachable_set:
+        if not (isinstance(candidate, OpenableObj) and candidate.is_locked and candidate.required_key in reachable_set):
+            continue
+        label = f"Use {_pretty(candidate.required_key.display_name(definite=True))} on {_pretty(candidate.display_name(definite=True))}"
+        if not any(o.label == label for o in options):
+            options.append(MenuOption(label, lambda k=candidate.required_key, o=candidate: scene.use2(k.name, o.name)))
+
     for person in people:
         for dialog in scene.dialog(person.name):
             options.append(MenuOption(
@@ -115,7 +126,14 @@ def _drop_targets(scene: Scene) -> list[Obj]:
 
 
 def _inspect_targets(scene: Scene) -> list[Obj]:
-    return scene.nearby_objects() + list(scene.player.inventory)
+    return scene.nearby_objects() + scene.nearby_doors() + list(scene.player.inventory)
+
+
+def _open_targets(scene: Scene) -> list[Obj]:
+    return [
+        o for o in _inspect_targets(scene)
+        if isinstance(o, OpenableObj) and not o.is_locked and not o.is_open
+    ]
 
 
 def build_pickup_menu(scene: Scene) -> list[MenuOption]:
@@ -139,8 +157,15 @@ def build_inspect_menu(scene: Scene) -> list[MenuOption]:
     ]
 
 
+def build_open_menu(scene: Scene) -> list[MenuOption]:
+    return [
+        MenuOption(_pretty(o.display_name(definite=True)), perform=lambda o=o: scene.open(o.name))
+        for o in _open_targets(scene)
+    ]
+
+
 def build_objects_menu(scene: Scene) -> list[MenuOption]:
-    """Verb selection: Pick up / Inspect / Drop, each opening its own object list."""
+    """Verb selection: Pick up / Inspect / Drop / Open, each opening its own object list."""
     options: list[MenuOption] = []
     if _pickup_targets(scene):
         options.append(MenuOption("Pick up...", submenu=lambda: build_pickup_menu(scene)))
@@ -148,6 +173,8 @@ def build_objects_menu(scene: Scene) -> list[MenuOption]:
         options.append(MenuOption("Inspect...", submenu=lambda: build_inspect_menu(scene)))
     if _drop_targets(scene):
         options.append(MenuOption("Drop...", submenu=lambda: build_drop_menu(scene)))
+    if _open_targets(scene):
+        options.append(MenuOption("Open...", submenu=lambda: build_open_menu(scene)))
     return options
 
 

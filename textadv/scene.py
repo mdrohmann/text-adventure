@@ -56,6 +56,13 @@ class Scene:
             if not isinstance(r.relationship, Direction) and r.what is not self.player
         ]
 
+    def nearby_doors(self) -> list[OpenableObj]:
+        """Doors/gates directly reachable via an exit from here."""
+        return [
+            r.what for r in self.current_tile.relates_to
+            if isinstance(r.relationship, Direction) and isinstance(r.what, OpenableObj)
+        ]
+
     def pick_up(self, name: str) -> str | None:
         """ pick up a portable object and carry it in the inventory """
         obj = self.get_object_by_name(name)
@@ -86,6 +93,18 @@ class Scene:
         if obj is not None:
             return obj.describe()
 
+    def open(self, name: str) -> str | None:
+        """ open an unlocked door, box, or other OpenableObj """
+        obj = self.get_object_by_name(name)
+        if obj is None or not isinstance(obj, OpenableObj) or obj.is_locked:
+            return None
+        if obj.is_open:
+            heading = obj.display_name(definite=True)
+            return f"{heading[:1].upper()}{heading[1:]} is already open."
+
+        obj.is_open = True
+        return f"You open {obj.display_name(definite=True)}."
+
     def use(self, name: str) -> str | None:
         """ use an object, such as eating a sandwich """
         obj = self.get_object_by_name(name)
@@ -112,9 +131,13 @@ class Scene:
         if obj2 is None:
             return None
 
+        results = []
+        if isinstance(obj2, OpenableObj) and obj2.is_locked and obj2.required_key is obj:
+            obj2.is_locked = False
+            results.append(f"You unlock {obj2.display_name(definite=True)} with {obj.display_name()}.")
+
         a = Use2Action(obj, obj2)
         transitions = self.state.get_transitions_for_action(a)
-        results = []
         for t in transitions:
             results.append(self.state.transition(t))
 

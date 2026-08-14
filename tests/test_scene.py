@@ -40,6 +40,35 @@ def two_room_world():
     }
 
 
+@pytest.fixture
+def locked_door_world():
+    """hall <-iron door (locked, needs brass_key)-> vault, with the key in the hall."""
+    hall = Tile("hall", [])
+    vault = Tile("vault", [])
+    key = Obj("brass_key", hall, [])
+    door = OpenableObj("iron_door", None, [
+        Relationship(hall, Direction.SOUTH),
+        Relationship(vault, Direction.NORTH),
+    ], required_key=key)
+    hall.relates_to.append(Relationship(door, Direction.NORTH))
+    hall.relates_to.append(Relationship(key, OtherRelations.CONTAINS))
+    vault.relates_to.append(Relationship(door, Direction.SOUTH))
+
+    player = Player()
+    state = State([])
+    scene = Scene(hall, player, state)
+
+    return {
+        "scene": scene,
+        "hall": hall,
+        "vault": vault,
+        "door": door,
+        "key": key,
+        "player": player,
+        "state": state,
+    }
+
+
 def test_scene_starts_at_the_given_tile(two_room_world):
     scene = two_room_world["scene"]
     assert scene.current_tile is two_room_world["kitchen"]
@@ -195,6 +224,23 @@ def test_nearby_objects_excludes_the_player():
     assert player not in scene.nearby_objects()
 
 
+def test_nearby_doors_finds_openables_reachable_via_an_exit(two_room_world):
+    scene = two_room_world["scene"]
+    assert scene.nearby_doors() == [two_room_world["door"]]
+
+
+def test_nearby_doors_excludes_the_door_from_nearby_objects(two_room_world):
+    # doors sit on a Direction relation (they're exits), not room contents
+    scene = two_room_world["scene"]
+    assert two_room_world["door"] not in scene.nearby_objects()
+
+
+def test_nearby_doors_empty_when_no_exits(two_room_world):
+    scene = two_room_world["scene"]
+    scene.current_tile = Tile("closet", [])
+    assert scene.nearby_doors() == []
+
+
 def test_find_walk_handles_cyclic_graphs_without_recursing_forever():
     a = Tile("a", [])
     b = Tile("b", [])
@@ -324,3 +370,80 @@ def test_talk_with_unmatched_question_returns_none(two_room_world):
 def test_talk_with_non_person_returns_none(two_room_world):
     scene = two_room_world["scene"]
     assert scene.talk("sandwich", "anything?") is None
+
+
+def test_open_fails_while_locked(locked_door_world):
+    scene = locked_door_world["scene"]
+    assert scene.open("iron_door") is None
+    assert locked_door_world["door"].is_open is False
+
+
+def test_use2_with_the_matching_key_unlocks_the_door(locked_door_world):
+    scene = locked_door_world["scene"]
+    door = locked_door_world["door"]
+
+    result = scene.use2("brass_key", "iron_door")
+
+    assert door.is_locked is False
+    assert "unlock" in result
+    assert door.is_open is False  # unlocking and opening are separate steps
+
+
+def test_use2_with_the_wrong_key_does_not_unlock(locked_door_world):
+    scene = locked_door_world["scene"]
+    door = locked_door_world["door"]
+    wrong_key = Obj("copper_key", locked_door_world["hall"], [])
+    locked_door_world["hall"].relates_to.append(Relationship(wrong_key, OtherRelations.CONTAINS))
+
+    scene.use2("copper_key", "iron_door")
+
+    assert door.is_locked is True
+
+
+def test_open_succeeds_once_unlocked(locked_door_world):
+    scene = locked_door_world["scene"]
+    door = locked_door_world["door"]
+    scene.use2("brass_key", "iron_door")
+
+    result = scene.open("iron_door")
+
+    assert result == "You open the iron_door."
+    assert door.is_open is True
+
+
+def test_open_already_open_returns_a_message_not_none(locked_door_world):
+    scene = locked_door_world["scene"]
+    scene.use2("brass_key", "iron_door")
+    scene.open("iron_door")
+
+    result = scene.open("iron_door")
+
+    assert result is not None
+    assert "already open" in result
+
+
+def test_open_non_openable_object_returns_none(locked_door_world):
+    scene = locked_door_world["scene"]
+    assert scene.open("brass_key") is None
+
+
+def test_open_unknown_object_returns_none(locked_door_world):
+    scene = locked_door_world["scene"]
+    assert scene.open("nonexistent") is None
+
+
+def test_unlocking_and_opening_lets_the_player_move_through(locked_door_world):
+    scene = locked_door_world["scene"]
+    scene.use2("brass_key", "iron_door")
+    scene.open("iron_door")
+
+    assert scene.move(Direction.NORTH) is True
+    assert scene.current_tile is locked_door_world["vault"]
+
+
+def test_openable_object_without_a_key_can_be_opened_directly(two_room_world):
+    scene = two_room_world["scene"]
+    result = scene.open("door")
+
+    assert result == "You open the door."
+    assert two_room_world["door"].is_open is True

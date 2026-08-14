@@ -41,6 +41,13 @@ def _lookup(objects_by_name: dict[str, Obj], name: str) -> Obj:
         raise StoryLoadError(f"unknown reference: {name!r}") from None
 
 
+def _lookup_checkpoint(checkpoints_by_id: dict[str, Checkpoint], checkpoint_id: str) -> Checkpoint:
+    try:
+        return checkpoints_by_id[checkpoint_id]
+    except KeyError:
+        raise StoryLoadError(f"unknown checkpoint: {checkpoint_id!r}") from None
+
+
 def load_story(path: str | Path) -> Scene:
     """Load a story YAML file (see stories/*.yaml) into a playable Scene.
 
@@ -83,8 +90,11 @@ def load_story(path: str | Path) -> Scene:
     # its child (people are NEAR their location, objects are CONTAINS-ed).
     people_and_objects = data.get("people", []) + data.get("objects", [])
     for entry in people_and_objects:
+        obj = _lookup(objects_by_name, entry["name"])
+        obj.appears_after = {
+            _lookup_checkpoint(checkpoints_by_id, cp) for cp in entry.get("appears_after", [])
+        }
         if entry.get("parent") is not None:
-            obj = _lookup(objects_by_name, entry["name"])
             parent = _lookup(objects_by_name, entry["parent"])
             obj.parent = parent
             relationship = OtherRelations.NEAR if isinstance(obj, Person) else OtherRelations.CONTAINS
